@@ -1,6 +1,6 @@
 import type { DataTable, Given as CucumberGiven, When as CucumberWhen } from '@cucumber/cucumber';
 import { API_AUTWrapper } from '@controlium/framework';
-import { APIUtils, Detokeniser, Log, Logger, LogLevels, StringUtils, Utils, ValueExpression } from '@controlium/utils';
+import { APIUtils, Detokeniser, Log, Logger, LogLevels, Settings, StringUtils, Utils, ValueExpression } from '@controlium/utils';
 
 import { resolveDataTableRows } from '../../dataTable/cucumberDataTable.js';
 
@@ -13,16 +13,52 @@ export interface CucumberGivenWhenAPI {
 }
 
 /**
+ * Resolves the on/off setting that controls whether a DataTable's path column
+ * (`JSON-Path` or `XPath`) is detokenised — two independent settings, one per path
+ * language, so a suite can turn one off while leaving the other on. Same `Settings.get` +
+ * exactly-`'true'`-or-`'false'` validation shape `resolveFileRequestBody`'s own
+ * `'Error on detokenised bin file'` setting already uses below, just a different setting
+ * per `pathColumnName` and a `'true'` default (detokenise by default — the opposite
+ * default from that setting, which is unrelated and has its own separate reason).
+ */
+async function resolveDetokenisePathSetting(pathColumnName: 'JSON-Path' | 'XPath'): Promise<boolean> {
+  const isJsonPath = pathColumnName === 'JSON-Path';
+  const { value: rawFlag, source } = Settings.get<string>(
+    LogLevels.FrameworkInformation,
+    isJsonPath ? 'Detokenise JSON-Path column' : 'Detokenise XPath column',
+    {
+      processEnvName: isJsonPath ? 'CONTROLIUM_DETOKENISE_JSON_PATH_COLUMN' : 'CONTROLIUM_DETOKENISE_XPATH_COLUMN',
+      npmPackageConfigName: isJsonPath ? 'detokeniseJsonPathColumn' : 'detokeniseXPathColumn',
+      profileParameterName: isJsonPath ? '$.detokeniseJsonPathColumn' : '$.detokeniseXPathColumn',
+      defaultValue: 'true',
+    }
+  );
+  if (rawFlag !== 'true' && rawFlag !== 'false') {
+    throw new Error(
+      `[cucumber stepdefs] ['Detokenise ${pathColumnName} column'] setting (from ${source}) must be exactly 'true' or 'false' — received ${Utils.describeValue(rawFlag)}.`
+    );
+  }
+  return rawFlag === 'true';
+}
+
+/**
  * Converts a DataTable's path-override rows (`JSON-Path`/`XPath` | `Value` columns) into the
  * plain, runner-agnostic shape {@link APIUtils.resolveLiteralRequestBody} takes. The
  * DataTable→rows extraction via `resolveDataTableRows` (quote-stripping each cell, nothing
  * else) is the only Cucumber-specific part; the actual value resolution — each cell's `Value`
  * cast via `ValueExpression.parse`'s source×cast grammar, so `file:`/`number:`/`boolean:`/
- * `json:` all work here too — is delegated to {@link APIUtils.resolveRequestBodyModifications},
- * the same, runner-agnostic function any other test runner's own equivalent would call with its
- * own already-resolved `{ path, value }[]` list. No token (`[[...]]`) resolution happens
- * anywhere in this path — a cell written as `[[random|digits|2]]` reaches
- * `ValueExpression.parse` as that literal text and is cast or passed through unresolved.
+ * `json:` all work here too, plus the path column's own detokenisation on/off setting (see
+ * {@link resolveDetokenisePathSetting}) — is delegated to
+ * {@link APIUtils.resolveRequestBodyModifications}, the same, runner-agnostic function any
+ * other test runner's own equivalent would call with its own already-resolved
+ * `{ path, value }[]` list.
+ *
+ * `recogniseSentinels` (a bare/`json:`-cast `_undefined`/`_null` Value cell deletes/nulls
+ * the matched property) is passed as `pathColumnName === 'JSON-Path'` — on for JSON-Path
+ * rows, deliberately off for XPath ones. XML has no equivalent capability yet (see
+ * `APIUtils.resolveRequestBodyModifications`'s own doc comment) — a marker reaching
+ * `XmlUtils.updateXMLDocument` would just fail its existing string-only check instead of
+ * doing anything useful, so there's nothing to gain from turning it on there.
  */
 async function resolveModifications(
   pathColumnName: 'JSON-Path' | 'XPath',
@@ -30,18 +66,24 @@ async function resolveModifications(
 ): Promise<APIUtils.RequestBodyModification[] | undefined> {
   if (Utils.isUndefined(dataTable)) return undefined;
   const rows = await resolveDataTableRows(dataTable, [pathColumnName, 'Value']);
-  return APIUtils.resolveRequestBodyModifications(rows.map((row) => ({ path: row[pathColumnName], value: row.Value })));
+  const detokenisePath = await resolveDetokenisePathSetting(pathColumnName);
+  return APIUtils.resolveRequestBodyModifications(
+    rows.map((row) => ({ path: row[pathColumnName], value: row.Value })),
+    detokenisePath,
+    pathColumnName === 'JSON-Path'
+  );
 }
 
 /**
  * Resolves a literal request body of the given kind to the final string
  * {@link API_AUTWrapper.request} takes, plus the `Content-Type` that body's kind implies.
  * The DataTable→modifications conversion (and the per-kind `JSON-Path`/`XPath` column
- * choice) is the only Cucumber-specific part; the parse/mutate/serialise/Content-Type work
- * is {@link APIUtils.resolveLiteralRequestBody}'s own job — the same, runner-agnostic
- * function any other test runner's own equivalent would call directly with its own
- * already-resolved modifications array. No token (`[[...]]`) resolution happens on this
- * path — the returned `body` carries any token text a test author wrote exactly as written.
+ * choice) is the only Cucumber-specific part; the parse/mutate/serialise/Content-Type work,
+ * and the token resolution `detokenise` controls, is {@link APIUtils.resolveLiteralRequestBody}'s
+ * own job — the same, runner-agnostic function any other test runner's own equivalent would
+ * call directly with its own already-resolved modifications array. `detokenise` is the only
+ * thing this step's own `detokenised` wording controls — when `false` (the word was absent),
+ * the returned `body` carries any `<%...%>` token text a test author wrote exactly as written.
  *
  * `body` is opaque text, never mutable — a DataTable attached to it is a contradiction,
  * caught here before `APIUtils.resolveLiteralRequestBody` even runs (that function's own
@@ -56,7 +98,8 @@ async function resolveModifications(
 async function resolveLiteralRequestBody(
   bodyKind: 'json' | 'xml' | 'yaml' | 'text' | undefined,
   literalBody: string,
-  dataTable: DataTable | undefined
+  dataTable: DataTable | undefined,
+  detokenise: boolean
 ): Promise<{ body: string; contentType: string | undefined }> {
   Logger.writeLine(LogLevels.FrameworkDebug,`Body kind [${bodyKind??'<Undefined>'}]: ${StringUtils.truncateIfNeeded(StringUtils.cleanControlChars(literalBody),64)}`);
   if ((bodyKind ?? 'text') === 'text') {
@@ -65,37 +108,42 @@ async function resolveLiteralRequestBody(
         '[cucumber stepdefs] DataTable overrides can only be used with "json", "xml" or "yaml" body.'
       );
     }
-    return APIUtils.resolveLiteralRequestBody('text', literalBody);
+    return APIUtils.resolveLiteralRequestBody('text', literalBody, undefined, detokenise);
   }
   // json/yaml modifications are JSONPath-addressed; xml's are XPath-addressed — same
   // 'JSON-Path'/'XPath' DataTable column convention as every other path-mutation pattern
   // in this package.
   const modifications = await resolveModifications(bodyKind === 'xml' ? 'XPath' : 'JSON-Path', dataTable);
-  return APIUtils.resolveLiteralRequestBody(bodyKind, literalBody, modifications);
+  return APIUtils.resolveLiteralRequestBody(bodyKind, literalBody, modifications, detokenise);
 }
 
 /**
  * Resolves a test-data-file-sourced request body — the one point where the `bin` kind forks
  * away entirely from {@link resolveLiteralRequestBody}'s text-based path: `bin` loads raw
  * bytes via {@link APIUtils.resolveBinaryFileRequestBody} (no `ValueExpression.parse`, no
- * text decoding, no trimming, no DataTable, no token resolution — raw bytes have no text to
- * resolve tokens against), while every other kind still goes through `ValueExpression.parse`'s
- * plain `file:` source (path resolution, then file content) and on into
- * {@link resolveLiteralRequestBody} exactly as before — which is where the *file's own
- * content* gets detokenised, same as any other body source. `filename` itself is a separate
- * value the tester may also have written a token into (e.g. picking a fixture by date), so
- * it's resolved here, before it's used for either kind's own file lookup — the one piece of
- * this function neither fork shares with the content-resolution path below it. Shared by
- * both file-sourced step registrations below (with vs. without a trailing DataTable) so this
- * fork lives in exactly one place.
+ * text decoding, no trimming, no DataTable, and — see this function's own `bin` branch
+ * below — never any `Detokeniser` call either, since raw bytes have no text grammar for it
+ * to apply), while every other kind still goes through `ValueExpression.parse`'s plain
+ * `file:` source (path resolution, then file content) and on into
+ * {@link resolveLiteralRequestBody}, which is where the *file's own content* is detokenised
+ * — but only when `detokenise` is `true` (the step's own `detokenised` word was given);
+ * otherwise the loaded content is used exactly as read. `filename` itself is a separate
+ * value, always detokenised here regardless of `detokenise` — a tester may have written a
+ * token into the path itself (e.g. picking a fixture by date), and that's independent of
+ * whether the *content* of whichever file it resolves to should also be detokenised. Shared
+ * by both file-sourced step registrations below (with vs. without a trailing DataTable) so
+ * this fork lives in exactly one place.
  *
  * @throws {Error} If a DataTable is attached to a `bin` file — raw bytes have no structure
- *   to mutate, same reasoning as `body` (opaque text) rejecting one.
+ *   to mutate, same reasoning as `body` (opaque text) rejecting one. Also throws if
+ *   `detokenise` is requested for a `bin` file and the `'Error on detokenised bin file'`
+ *   setting is `true` — see this function's own `bin` branch below.
  */
 async function resolveFileRequestBody(
   bodyKind: 'json' | 'xml' | 'yaml' | 'text' | 'bin' | undefined,
   filename: string,
-  dataTable: DataTable | undefined
+  dataTable: DataTable | undefined,
+  detokenise: boolean
 ): Promise<{ body: string | Buffer; contentType: string | undefined }> {
   const resolvedFilename = await Detokeniser.doAsync(filename);
   if (bodyKind === 'bin') {
@@ -104,10 +152,34 @@ async function resolveFileRequestBody(
         '[cucumber stepdefs] DataTable overrides can only be used with "json", "xml" or "yaml" body — "bin" (raw binary) has no structure to mutate.'
       );
     }
+    // Raw bytes are never actually run through Detokeniser — there's no text grammar for
+    // it to operate on. [detokenise] on a 'bin' file is purely a wording mistake to catch,
+    // not a real capability this branch performs — so this setting-gated check is Gherkin-
+    // wording validation, not request-body resolution, and stays at this (the only) layer
+    // that knows which words a test actually wrote. Tolerated as a no-op by default; only
+    // rejected when a suite has opted into catching it.
+    if (detokenise) {
+      const { value: rawFlag, source } = Settings.get<string>(LogLevels.FrameworkInformation, 'Error on detokenised bin file', {
+        processEnvName: 'CONTROLIUM_ERROR_ON_DETOKENISED_BIN_FILE',
+        npmPackageConfigName: 'errorOnDetokenisedBinFile',
+        profileParameterName: '$.errorOnDetokenisedBinFile',
+        defaultValue: 'false',
+      });
+      if (rawFlag !== 'true' && rawFlag !== 'false') {
+        throw new Error(
+          `[cucumber stepdefs] ['Error on detokenised bin file'] setting (from ${source}) must be exactly 'true' or 'false' — received ${Utils.describeValue(rawFlag)}.`
+        );
+      }
+      if (rawFlag === 'true') {
+        throw new Error(
+          `[cucumber stepdefs] 'detokenised' was used on a "bin" file [${resolvedFilename}], but the ['Error on detokenised bin file'] setting (from ${source}) is 'true' — binary content has no text grammar for Detokeniser to apply, so this combination is rejected rather than silently ignored. Drop 'detokenised' on this file, or turn the setting off.`
+        );
+      }
+    }
     return APIUtils.resolveBinaryFileRequestBody(resolvedFilename);
   }
   const fileBody = (await ValueExpression.parse(`file:${resolvedFilename}`)) as string;
-  return resolveLiteralRequestBody(bodyKind, fileBody, dataTable);
+  return resolveLiteralRequestBody(bodyKind, fileBody, dataTable, detokenise);
 }
 
 /**
@@ -115,9 +187,9 @@ async function resolveFileRequestBody(
  * body / literal body / test-data-file body / DataTable-only body. All wired for real.
  *
  * Same conventions as `headers.steps.ts` (see its own doc comment for the full reasoning,
- * not repeated here):
- * - No "detokenised" wording fork — detokenisation is unconditional, so there's no per-step
- *   choice to word a pattern around.
+ * not repeated here) — except for one deliberate difference, covered in its own section
+ * below: unlike a filename (always detokenised, unconditionally, same as `headers.steps.ts`),
+ * a body's own *content* is only detokenised when the step's wording says so.
  * - The literal-body pattern uses a trailing `;` to mean "a DataTable follows" — same
  *   convention the legacy framework used throughout its own step definitions (e.g.
  *   `APIAUT.steps.ts`'s header/body steps) — rather than one pattern with a genuinely
@@ -195,9 +267,10 @@ async function resolveFileRequestBody(
  * quoted-literal or DocString ones, since genuinely binary content (an image, an archive,
  * deliberately malformed bytes) can never be typed as Gherkin text in the first place; a file
  * is the only possible source. Loaded via {@link APIUtils.resolveBinaryFileRequestBody} —
- * raw bytes, untouched (no detokenising, no trimming, no text parsing of any kind) — and
- * implies `Content-Type: application/octet-stream` unless the test sets its own (same "imply
- * one, caller's own header always wins" convention `json`/`xml`/`yaml` already follow). Like
+ * raw bytes, untouched (no trimming, no text parsing of any kind, and — see the
+ * `detokenised` section below — never actually detokenised either) — and implies
+ * `Content-Type: application/octet-stream` unless the test sets its own (same "imply one,
+ * caller's own header always wins" convention `json`/`xml`/`yaml` already follow). Like
  * `text`, `bin` has no DataTable story at all — opaque bytes have no structure to mutate — so
  * attaching one throws the same way attaching one to `body ...` already does.
  *
@@ -207,7 +280,44 @@ async function resolveFileRequestBody(
  * just applied against an empty `{}` base instead of a real literal (see that pattern's own
  * doc comment). `xml`/`text` have no equivalent: there's no established "build a whole XML
  * document from path-mutations against nothing" equivalent, and opaque `text` has no
- * structure for a DataTable to mutate at all.
+ * structure for a DataTable to mutate at all. No `detokenised` wording exists on this
+ * pattern either — there is no literal/file text to detokenise, only DataTable `Value`
+ * cells, which (like every DataTable `Value` column in this package) are never detokenised.
+ *
+ * ## `detokenised` — body *content* is only ever resolved when the step's wording asks for it
+ *
+ * Every pattern with literal-or-file body content (quoted-literal, DocString, test-data-file
+ * — with or without a trailing DataTable) accepts an optional leading `detokenised` word,
+ * right before the `[bodyKind]` bracket. Ordinary step vocabulary, not a code-word/reference
+ * — like `body`/`file` themselves, it never varies, so per this workspace's own `[...]`
+ * convention it stays bare, unbracketed. Resolved via {@link Detokeniser.doAsync}, and —
+ * this is the entire reason the word exists rather than being unconditional, the way a
+ * filename already is — resolved against the *raw* text, before anything else: before the
+ * `json`/`xml`/`yaml` parse, and before any DataTable modification is applied. A token like
+ * `<%random|digits|3%>` sitting inside `{"j": <%random|digits|3%>}` is not valid JSON on its
+ * own; resolving it first turns it into plain digits before the JSON parser ever sees the
+ * literal token text. See {@link resolveLiteralRequestBody}'s own doc comment for exactly
+ * where this happens.
+ *
+ * `detokenised` never applies to a `[bin] file` — see {@link resolveFileRequestBody}'s own
+ * `bin` branch: raw bytes are never actually run through `Detokeniser`, full stop, so
+ * `APIUtils.resolveBinaryFileRequestBody` doesn't take a `detokenise` parameter at all —
+ * there is nothing for it to do differently. Writing `detokenised [bin] file [...]` is
+ * tolerated as a no-op by default, or rejected outright if the `'Error on detokenised bin
+ * file'` setting is `true` — a strictness switch on the *wording* a test wrote, checked
+ * entirely in this function, before `APIUtils` is ever called; not a gate on whether byte-
+ * level detokenisation happens, because it never does, at any setting.
+ *
+ * The DocString pattern's own `('<escaped>' line endings)` clause is a separate, always-on
+ * exception to all of the above: that clause's own quoted argument is detokenised
+ * unconditionally, whether or not `detokenised` appears on the body itself — there would
+ * otherwise be no way for a test to pick the line-ending style at runtime (e.g. choosing
+ * one of several styles at random). This only affects the clause's own small escape-sequence
+ * argument, never the DocString's own body content.
+ *
+ * A filename/path, in every pattern, is unaffected by any of this — see
+ * {@link resolveFileRequestBody}'s own doc comment: it is always detokenised, exactly as
+ * before `detokenised` existed, regardless of whether the body's own content is.
  *
  * Also registers one `Given` — selecting which of an AUT's settings-configured
  * `resourcePathPreambles` is in use for the rest of the session (see
@@ -298,12 +408,13 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
    * When a 'POST' request to AUT path '/users', [json] body '{"name": "Bob"}'
    * When a 'POST' request to AUT path '/users', [xml] body '<user><name>Bob</name></user>'
    */
-  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (?:\[(json|xml|text)\] )?body (?:'(.*)'|"(.*)")$/, async function (
+  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (detokenised )?(?:\[(json|xml|text)\] )?body (?:'(.*)'|"(.*)")$/, async function (
     methodSingleQuoted: string | undefined,
     methodDoubleQuoted: string | undefined,
     requestTarget: string,
     pathSingleQuoted: string | undefined,
     pathDoubleQuoted: string | undefined,
+    detokenisedWord: string | undefined,
     bodyKind: 'json' | 'xml' | 'text' | undefined,
     bodySingleQuoted: string | undefined,
     bodyDoubleQuoted: string | undefined
@@ -311,12 +422,26 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
     const method = methodSingleQuoted ?? methodDoubleQuoted as string;
     const resourcePath = pathSingleQuoted ?? pathDoubleQuoted as string;
     const requestBody = bodySingleQuoted ?? bodyDoubleQuoted as string;
+    // Utils.isNullOrUndefined, not isUndefined — Cucumber-JS passes null, not undefined,
+    // for an optional regex capture group (e.g. '(detokenised )?') that didn't participate
+    // in the match (confirmed directly against a real run: a plain Node .exec() on the same
+    // regex yields undefined, but Cucumber-JS's own step invocation yields null). isUndefined
+    // alone silently treated every such absence as present, making 'detokenised' resolve
+    // every literal body's tokens regardless of whether the word was ever written — found via
+    // a scratch-e2e scenario containing a real, live-boundary token with no 'detokenised' in
+    // its step text, whose pass/fail rode entirely on whether that random draw happened to
+    // produce content still valid once accidentally resolved. Every other optional capture in
+    // this file (method/path/body quote-style, bodyKind) already uses '??', which treats null
+    // and undefined identically — only the direct isUndefined checks on a bare captured word
+    // (this one, and its four siblings below) had this gap.
+    // isNullOrUndefined, not isUndefined — see the first body-literal registration's own comment above for why.
+    const detokenise = !Utils.isNullOrUndefined(detokenisedWord);
     Log.writeLine(
       LogLevels.TestInformation,
-      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], [${bodyKind ?? 'text'}] body '${requestBody}'`
+      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], ${detokenise ? 'detokenised ' : ''}[${bodyKind ?? 'text'}] body '${requestBody}'`
     );
     const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
-    const { body, contentType } = await resolveLiteralRequestBody(bodyKind, requestBody, undefined);
+    const { body, contentType } = await resolveLiteralRequestBody(bodyKind, requestBody, undefined, detokenise);
     await aut.request(method, resourcePath, { body, contentType });
   }
   );
@@ -337,12 +462,13 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
    *   | XPath      | Value |
    *   | /user/role | admin |
    */
-  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (?:\[(json|xml|text)\] )?body (?:'(.*)'|"(.*)");$/, async function (
+  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (detokenised )?(?:\[(json|xml|text)\] )?body (?:'(.*)'|"(.*)");$/, async function (
     methodSingleQuoted: string | undefined,
     methodDoubleQuoted: string | undefined,
     requestTarget: string,
     pathSingleQuoted: string | undefined,
     pathDoubleQuoted: string | undefined,
+    detokenisedWord: string | undefined,
     bodyKind: 'json' | 'xml' | 'text' | undefined,
     bodySingleQuoted: string | undefined,
     bodyDoubleQuoted: string | undefined,
@@ -351,12 +477,14 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
     const method = methodSingleQuoted ?? methodDoubleQuoted as string;
     const resourcePath = pathSingleQuoted ?? pathDoubleQuoted as string;
     const requestBody = bodySingleQuoted ?? bodyDoubleQuoted as string;
+    // isNullOrUndefined, not isUndefined — see the first body-literal registration's own comment above for why.
+    const detokenise = !Utils.isNullOrUndefined(detokenisedWord);
     Log.writeLine(
       LogLevels.TestInformation,
-      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], [${bodyKind ?? 'text'}] body '${requestBody}'; (+ DataTable)`
+      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], ${detokenise ? 'detokenised ' : ''}[${bodyKind ?? 'text'}] body '${requestBody}'; (+ DataTable)`
     );
     const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
-    const { body, contentType } = await resolveLiteralRequestBody(bodyKind, requestBody, dataTable);
+    const { body, contentType } = await resolveLiteralRequestBody(bodyKind, requestBody, dataTable, detokenise);
     await aut.request(method, resourcePath, { body, contentType });
   }
   );
@@ -424,12 +552,13 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
    *   line two
    *   """
    */
-  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (?:\[(json|xml|yaml|text)\] )?body(?: \((?:'(.*)'|"(.*)") line endings\))?:$/, async function (
+  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (detokenised )?(?:\[(json|xml|yaml|text)\] )?body(?: \((?:'(.*)'|"(.*)") line endings\))?:$/, async function (
     methodSingleQuoted: string | undefined,
     methodDoubleQuoted: string | undefined,
     requestTarget: string,
     pathSingleQuoted: string | undefined,
     pathDoubleQuoted: string | undefined,
+    detokenisedWord: string | undefined,
     bodyKind: 'json' | 'xml' | 'yaml' | 'text' | undefined,
     lineEndingEscapeSingleQuoted: string | undefined,
     lineEndingEscapeDoubleQuoted: string | undefined,
@@ -437,15 +566,22 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
   ) {
     const method = methodSingleQuoted ?? methodDoubleQuoted as string;
     const resourcePath = pathSingleQuoted ?? pathDoubleQuoted as string;
-    const lineEndingEscapeText = lineEndingEscapeSingleQuoted ?? lineEndingEscapeDoubleQuoted;
+    const lineEndingEscapeTextRaw = lineEndingEscapeSingleQuoted ?? lineEndingEscapeDoubleQuoted;
+    // The line-ending clause's own argument is detokenised unconditionally — independently
+    // of [detokenised] on the body itself — since there is no other way for a test to pick
+    // the line-ending style at runtime (e.g. choosing one of several styles at random).
+    // isNullOrUndefined, not isUndefined — same reason as 'detokenisedWord' above.
+    const lineEndingEscapeText = Utils.isNullOrUndefined(lineEndingEscapeTextRaw) ? undefined : await Detokeniser.doAsync(lineEndingEscapeTextRaw);
     const lineEnding = StringUtils.resolveLineEndingEscape(lineEndingEscapeText);
     const requestBody = lineEnding === '\n' ? docStringContent : docStringContent.split('\n').join(lineEnding);
+    // isNullOrUndefined, not isUndefined — see the first body-literal registration's own comment above for why.
+    const detokenise = !Utils.isNullOrUndefined(detokenisedWord);
     Log.writeLine(
       LogLevels.TestInformation,
-      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], [${bodyKind ?? 'text'}] body from DocString (${docStringContent.length} chars)`
+      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], ${detokenise ? 'detokenised ' : ''}[${bodyKind ?? 'text'}] body from DocString (${docStringContent.length} chars)`
     );
     const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
-    const { body, contentType } = await resolveLiteralRequestBody(bodyKind, requestBody, undefined);
+    const { body, contentType } = await resolveLiteralRequestBody(bodyKind, requestBody, undefined, detokenise);
     await aut.request(method, resourcePath, { body, contentType });
   }
   );
@@ -457,8 +593,9 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
    * patterns above for `json`/`xml`/`yaml`/`text` ({@link resolveLiteralRequestBody}, via
    * {@link resolveFileRequestBody}), just sourced from a file instead of the step's own
    * text — loaded via {@link ValueExpression.parse}'s plain `file:` source (the configured
-   * test-data root, detokenised path then content, same as every other file-sourced value
-   * in this package). `bin` forks away from all of that entirely — see
+   * test-data root; the path itself is always detokenised, the loaded content only when
+   * `detokenised` is written — see {@link resolveFileRequestBody}'s own doc comment for the
+   * full split). `bin` forks away from all of that entirely — see
    * {@link resolveFileRequestBody}'s own doc comment. No DataTable override — see the
    * trailing-`;` sibling registration below for that (see this function's own doc comment
    * for why these are two separate registrations rather than one with an optional
@@ -471,23 +608,26 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
    * When a 'POST' request to AUT path '/users', file [users/rawBody.txt]
    * When a 'POST' request to AUT path '/upload', [bin] file [images/photo.png]
    */
-  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (?:\[(json|xml|text|yaml|bin)\] )?file \[(.*)\]$/, async function (
+  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (detokenised )?(?:\[(json|xml|text|yaml|bin)\] )?file \[(.*)\]$/, async function (
     methodSingleQuoted: string | undefined,
     methodDoubleQuoted: string | undefined,
     requestTarget: string,
     pathSingleQuoted: string | undefined,
     pathDoubleQuoted: string | undefined,
+    detokenisedWord: string | undefined,
     bodyKind: 'json' | 'xml' | 'yaml' | 'text' | 'bin' | undefined,
     filename: string
   ) {
     const method = methodSingleQuoted ?? methodDoubleQuoted as string;
     const resourcePath = pathSingleQuoted ?? pathDoubleQuoted as string;
+    // isNullOrUndefined, not isUndefined — see the first body-literal registration's own comment above for why.
+    const detokenise = !Utils.isNullOrUndefined(detokenisedWord);
     Log.writeLine(
       LogLevels.TestInformation,
-      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], [${bodyKind ?? 'text'}] body from test data file [${filename}]`
+      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], ${detokenise ? 'detokenised ' : ''}[${bodyKind ?? 'text'}] body from test data file [${filename}]`
     );
     const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
-    const { body, contentType } = await resolveFileRequestBody(bodyKind, filename, undefined);
+    const { body, contentType } = await resolveFileRequestBody(bodyKind, filename, undefined, detokenise);
     await aut.request(method, resourcePath, { body, contentType });
   }
   );
@@ -506,24 +646,27 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
    *   | JSON-Path | Value |
    *   | $.role    | admin |
    */
-  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (?:\[(json|xml|text|yaml|bin)\] )?file \[(.*)\];$/, async function (
+  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), (detokenised )?(?:\[(json|xml|text|yaml|bin)\] )?file \[(.*)\];$/, async function (
     methodSingleQuoted: string | undefined,
     methodDoubleQuoted: string | undefined,
     requestTarget: string,
     pathSingleQuoted: string | undefined,
     pathDoubleQuoted: string | undefined,
+    detokenisedWord: string | undefined,
     bodyKind: 'json' | 'xml' | 'yaml' | 'text' | 'bin' | undefined,
     filename: string,
     dataTable: DataTable
   ) {
     const method = methodSingleQuoted ?? methodDoubleQuoted as string;
     const resourcePath = pathSingleQuoted ?? pathDoubleQuoted as string;
+    // isNullOrUndefined, not isUndefined — see the first body-literal registration's own comment above for why.
+    const detokenise = !Utils.isNullOrUndefined(detokenisedWord);
     Log.writeLine(
       LogLevels.TestInformation,
-      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], [${bodyKind ?? 'text'}] body from test data file [${filename}]; (+ DataTable)`
+      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], ${detokenise ? 'detokenised ' : ''}[${bodyKind ?? 'text'}] body from test data file [${filename}]; (+ DataTable)`
     );
     const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
-    const { body, contentType } = await resolveFileRequestBody(bodyKind, filename, dataTable);
+    const { body, contentType } = await resolveFileRequestBody(bodyKind, filename, dataTable, detokenise);
     await aut.request(method, resourcePath, { body, contentType });
   }
   );
@@ -570,7 +713,7 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
       `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], [json] body built entirely from DataTable`
     );
     const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
-    const { body, contentType } = await resolveLiteralRequestBody('json', '{}', dataTable);
+    const { body, contentType } = await resolveLiteralRequestBody('json', '{}', dataTable, false);
     await aut.request(method, resourcePath, { body, contentType });
   }
   );

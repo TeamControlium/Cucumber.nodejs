@@ -1,6 +1,6 @@
 import { DataTable } from '@cucumber/cucumber';
 import { API_AUTWrapper } from '@controlium/framework';
-import { Settings } from '@controlium/utils';
+import { Detokeniser, Settings } from '@controlium/utils';
 
 import { wireApiRequestStepDefinitions } from './request.steps.js';
 
@@ -96,17 +96,17 @@ describe('wireApiRequestStepDefinitions', () => {
     it('accepts "json body", "xml body", and "body" wording, capturing which one was used', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [json] body '{\"a\":1}'".match(when[1])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'json', '{"a":1}', undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1}', undefined]);
       expect("a 'POST' request to AUT path '/users', [xml] body '<a>1</a>'".match(when[1])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'xml', '<a>1</a>', undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a>1</a>', undefined]);
       expect("a 'POST' request to AUT path '/users', body '{\"a\":1}'".match(when[1])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, '{"a":1}', undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '{"a":1}', undefined]);
     });
 
     it('method, path, and body may each independently use either quote style', () => {
       const { when } = registerAndCapture();
       const match = `a "POST" request to AUT path '/users', [json] body "{'a':1}"`.match(when[1]);
-      expect(match?.slice(1)).toEqual([undefined, 'POST', 'AUT', '/users', undefined, 'json', undefined, "{'a':1}"]);
+      expect(match?.slice(1)).toEqual([undefined, 'POST', 'AUT', '/users', undefined, undefined, 'json', undefined, "{'a':1}"]);
     });
 
     it('does not match when the step has a trailing ";" — that is the DataTable-required pattern\'s territory', () => {
@@ -118,6 +118,14 @@ describe('wireApiRequestStepDefinitions', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [yaml] body 'a: 1'".match(when[1])).toBeNull();
     });
+
+    it('accepts an optional leading "detokenised" word, capturing it', () => {
+      const { when } = registerAndCapture();
+      expect("a 'POST' request to AUT path '/users', detokenised [json] body '{\"a\":1}'".match(when[1])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'json', '{"a":1}', undefined]);
+      expect("a 'POST' request to AUT path '/users', detokenised body '{\"a\":1}'".match(when[1])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'detokenised ', undefined, '{"a":1}', undefined]);
+    });
   });
 
   describe('literal body, DataTable required (pattern [2], trailing ";")', () => {
@@ -125,16 +133,22 @@ describe('wireApiRequestStepDefinitions', () => {
     it('accepts "json body", "xml body", and "body" wording, capturing which one was used', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [json] body '{\"a\":1}';".match(when[2])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'json', '{"a":1}', undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1}', undefined]);
       expect("a 'POST' request to AUT path '/users', [xml] body '<a>1</a>';".match(when[2])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'xml', '<a>1</a>', undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a>1</a>', undefined]);
       expect("a 'POST' request to AUT path '/users', body '{\"a\":1}';".match(when[2])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, '{"a":1}', undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '{"a":1}', undefined]);
     });
 
     it('does not match without the trailing ";" — that is the no-DataTable pattern\'s territory', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [json] body '{\"a\":1}'".match(when[2])).toBeNull();
+    });
+
+    it('accepts an optional leading "detokenised" word, capturing it', () => {
+      const { when } = registerAndCapture();
+      expect("a 'POST' request to AUT path '/users', detokenised [json] body '{\"a\":1}';".match(when[2])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'json', '{"a":1}', undefined]);
     });
   });
 
@@ -143,29 +157,29 @@ describe('wireApiRequestStepDefinitions', () => {
     it('matches a bare "body:", no line-ending clause', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', body:".match(when[3])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, undefined, undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, undefined, undefined, undefined]);
     });
 
     it('accepts "json body:"/"xml body:", capturing which one was used', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [json] body:".match(when[3])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'json', undefined, undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'json', undefined, undefined]);
       expect("a 'POST' request to AUT path '/users', [xml] body:".match(when[3])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'xml', undefined, undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', undefined, undefined]);
     });
 
     it('captures an optional "(\'<escaped>\' line endings)" clause verbatim', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', body ('/r/n' line endings):".match(when[3])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, '/r/n', undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/r/n', undefined]);
       expect("a 'POST' request to AUT path '/users', [json] body ('/#65;' line endings):".match(when[3])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'json', '/#65;', undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '/#65;', undefined]);
     });
 
     it('accepts "yaml body:" — yaml is reachable here, unlike the quoted-literal patterns', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [yaml] body:".match(when[3])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'yaml', undefined, undefined]);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'yaml', undefined, undefined]);
     });
 
     it('does not match without the trailing ":" — that is the quoted-literal pattern\'s territory', () => {
@@ -177,6 +191,14 @@ describe('wireApiRequestStepDefinitions', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', body '{\"a\":1}'".match(when[3])).toBeNull();
     });
+
+    it('accepts an optional leading "detokenised" word, capturing it, independently of the line-ending clause', () => {
+      const { when } = registerAndCapture();
+      expect("a 'POST' request to AUT path '/users', detokenised [json] body:".match(when[3])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'json', undefined, undefined]);
+      expect("a 'POST' request to AUT path '/users', detokenised body ('/r/n' line endings):".match(when[3])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'detokenised ', undefined, '/r/n', undefined]);
+    });
   });
 
   describe('test-data-file body, no DataTable (pattern [4])', () => {
@@ -184,24 +206,32 @@ describe('wireApiRequestStepDefinitions', () => {
     it('accepts "json body", "xml body", "yaml body", and "body" wording, capturing which one was used', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [json] file [a/b.json]".match(when[4])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'json', 'a/b.json']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'json', 'a/b.json']);
       expect("a 'POST' request to AUT path '/users', [xml] file [a/b.xml]".match(when[4])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'xml', 'a/b.xml']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', 'a/b.xml']);
       expect("a 'POST' request to AUT path '/users', [yaml] file [a/b.yaml]".match(when[4])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'yaml', 'a/b.yaml']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'yaml', 'a/b.yaml']);
       expect("a 'POST' request to AUT path '/users', file [a/b.json]".match(when[4])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'a/b.json']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, undefined, 'a/b.json']);
     });
 
     it('accepts "bin file" wording too', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [bin] file [a/b.bin]".match(when[4])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'bin', 'a/b.bin']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'bin', 'a/b.bin']);
     });
 
     it('does not match when the step has a trailing ";" — that is the DataTable-required pattern\'s territory', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [json] file [a/b.json];".match(when[4])).toBeNull();
+    });
+
+    it('accepts an optional leading "detokenised" word, capturing it', () => {
+      const { when } = registerAndCapture();
+      expect("a 'POST' request to AUT path '/users', detokenised [json] file [a/b.json]".match(when[4])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'json', 'a/b.json']);
+      expect("a 'POST' request to AUT path '/users', detokenised file [a/b.json]".match(when[4])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'detokenised ', undefined, 'a/b.json']);
     });
   });
 
@@ -210,24 +240,30 @@ describe('wireApiRequestStepDefinitions', () => {
     it('accepts "json body", "xml body", "yaml body", and "body" wording, capturing which one was used', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [json] file [a/b.json];".match(when[5])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'json', 'a/b.json']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'json', 'a/b.json']);
       expect("a 'POST' request to AUT path '/users', [xml] file [a/b.xml];".match(when[5])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'xml', 'a/b.xml']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', 'a/b.xml']);
       expect("a 'POST' request to AUT path '/users', [yaml] file [a/b.yaml];".match(when[5])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'yaml', 'a/b.yaml']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'yaml', 'a/b.yaml']);
       expect("a 'POST' request to AUT path '/users', file [a/b.json];".match(when[5])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'a/b.json']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, undefined, 'a/b.json']);
     });
 
     it('accepts "bin file" wording too', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [bin] file [a/b.bin];".match(when[5])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'bin', 'a/b.bin']);
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, undefined, 'bin', 'a/b.bin']);
     });
 
     it('does not match without the trailing ";" — that is the no-DataTable pattern\'s territory', () => {
       const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', [json] file [a/b.json]".match(when[5])).toBeNull();
+    });
+
+    it('accepts an optional leading "detokenised" word, capturing it', () => {
+      const { when } = registerAndCapture();
+      expect("a 'POST' request to AUT path '/users', detokenised [json] file [a/b.json];".match(when[5])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'json', 'a/b.json']);
     });
   });
 
@@ -359,7 +395,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[1].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'plain text value', undefined);
+      await when[1].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, 'plain text value', undefined);
 
       expect(aut.lastTransaction.request.body).toBe('plain text value');
     });
@@ -368,7 +404,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[1].handler('POST', undefined, 'AUT', '/users', undefined, 'json', '{"a":1}', undefined);
+      await when[1].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1}', undefined);
 
       expect(aut.lastTransaction.request.body).toBe('{"a":1}');
       expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/json');
@@ -378,7 +414,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[1].handler('POST', undefined, 'AUT', '/users', undefined, 'json', '{a:1}', undefined);
+      await when[1].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{a:1}', undefined);
 
       expect(aut.lastTransaction.request.body).toBe('{"a":1}');
     });
@@ -387,10 +423,34 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[1].handler('POST', undefined, 'AUT', '/users', undefined, 'xml', '<a>1</a>', undefined);
+      await when[1].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a>1</a>', undefined);
 
       expect(aut.lastTransaction.request.body).toBe('<a>1</a>');
       expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/xml');
+    });
+
+    it('"detokenised" resolves a token in the raw text before the "json" parse, so a token inside JSON doesn\'t break it', async () => {
+      const aut = await createStubAut();
+      const { when } = registerAndCaptureHandlers();
+
+      // Leading digit from(123456789) (never '0', so never a leading zero — invalid JSON5,
+      // which would make this assertion fail intermittently); remaining digits from the
+      // plain 'digits' builtin, so '0' is still covered, just never in the leading position.
+      await when[1].handler(
+        'POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'json',
+        '{"j": <%random|from(123456789)|1%><%random|digits|2%>}', undefined
+      );
+
+      const body = JSON.parse(aut.lastTransaction.request.body as string);
+      expect(String(body.j)).toMatch(/^[1-9][0-9]{2}$/);
+    });
+
+    it('without "detokenised", the same token text is sent/parsed literally — breaking "json"', async () => {
+      await createStubAut();
+      const { when } = registerAndCaptureHandlers();
+
+      await expect(when[1].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"j": <%random|digits|3%>}', undefined))
+        .rejects.toThrow();
     });
   });
 
@@ -425,7 +485,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, undefined, 'line one\nline two');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, undefined, undefined, 'line one\nline two');
 
       expect(aut.lastTransaction.request.body).toBe('line one\nline two');
     });
@@ -434,7 +494,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, 'json', undefined, undefined, '{"a":1}');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', undefined, undefined, '{"a":1}');
 
       expect(aut.lastTransaction.request.body).toBe('{"a":1}');
       expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/json');
@@ -444,7 +504,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, 'xml', undefined, undefined, '<a>1</a>');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', undefined, undefined, '<a>1</a>');
 
       expect(aut.lastTransaction.request.body).toBe('<a>1</a>');
       expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/xml');
@@ -454,7 +514,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, 'yaml', undefined, undefined, 'a: 1\n');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'yaml', undefined, undefined, 'a: 1\n');
 
       expect(aut.lastTransaction.request.body).toBe('a: 1\n');
       expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/yaml');
@@ -464,7 +524,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, undefined, 'plain text');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, undefined, undefined, 'plain text');
 
       expect(aut.lastTransaction.request.headers['Content-Type']).toBeUndefined();
     });
@@ -473,7 +533,7 @@ describe('wireApiRequestStepDefinitions', () => {
       await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, 'yaml', undefined, undefined, 'a: [1, 2'))
+      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'yaml', undefined, undefined, 'a: [1, 2'))
         .rejects.toThrow();
     });
 
@@ -481,7 +541,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/r/t', undefined, 'a\nb\n');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/r/t', undefined, 'a\nb\n');
 
       expect(aut.lastTransaction.request.body).toBe('a\r\tb\r\t');
     });
@@ -490,7 +550,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/n/r/t/b/f/v/0', undefined, 'a\nb');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/n/r/t/b/f/v/0', undefined, 'a\nb');
 
       expect(aut.lastTransaction.request.body).toBe('a\n\r\t\b\f\v\0b');
     });
@@ -499,7 +559,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/#65;', undefined, 'a\nb');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/#65;', undefined, 'a\nb');
 
       expect(aut.lastTransaction.request.body).toBe('aAb');
     });
@@ -508,13 +568,13 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/#0x41;', undefined, 'a\nb');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/#0x41;', undefined, 'a\nb');
       expect(aut.lastTransaction.request.body).toBe('aAb');
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/#0o101;', undefined, 'a\nb');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/#0o101;', undefined, 'a\nb');
       expect(aut.lastTransaction.request.body).toBe('aAb');
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/#0b1000001;', undefined, 'a\nb');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/#0b1000001;', undefined, 'a\nb');
       expect(aut.lastTransaction.request.body).toBe('aAb');
     });
 
@@ -522,7 +582,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const aut = await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '//', undefined, 'a\nb');
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '//', undefined, 'a\nb');
 
       expect(aut.lastTransaction.request.body).toBe('a/b');
     });
@@ -531,7 +591,7 @@ describe('wireApiRequestStepDefinitions', () => {
       await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/z', undefined, 'a\nb'))
+      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/z', undefined, 'a\nb'))
         .rejects.toThrow(/unrecognised escape/);
     });
 
@@ -539,7 +599,7 @@ describe('wireApiRequestStepDefinitions', () => {
       await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/#65', undefined, 'a\nb'))
+      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/#65', undefined, 'a\nb'))
         .rejects.toThrow(/unterminated/);
     });
 
@@ -547,10 +607,37 @@ describe('wireApiRequestStepDefinitions', () => {
       await createStubAut();
       const { when } = registerAndCaptureHandlers();
 
-      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/#-5;', undefined, 'a\nb'))
+      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/#-5;', undefined, 'a\nb'))
         .rejects.toThrow(/not a valid character code/);
-      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '/#;', undefined, 'a\nb'))
+      await expect(when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '/#;', undefined, 'a\nb'))
         .rejects.toThrow(/not a valid character code/);
+    });
+
+    it('"detokenised" resolves a token in the DocString content before the "json" parse', async () => {
+      const aut = await createStubAut();
+      const { when } = registerAndCaptureHandlers();
+
+      // Leading digit from(123456789) (never '0', so never a leading zero — invalid JSON5,
+      // which would make this assertion fail intermittently); remaining digits from the
+      // plain 'digits' builtin, so '0' is still covered, just never in the leading position.
+      await when[3].handler(
+        'POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'json', undefined, undefined,
+        '{"j": <%random|from(123456789)|1%><%random|digits|2%>}'
+      );
+
+      const body = JSON.parse(aut.lastTransaction.request.body as string);
+      expect(String(body.j)).toMatch(/^[1-9][0-9]{2}$/);
+    });
+
+    it('the line-ending clause\'s own argument is detokenised unconditionally, independently of "detokenised" on the body', async () => {
+      const aut = await createStubAut();
+      const { when } = registerAndCaptureHandlers();
+
+      // No "detokenised" word on the body (6th arg is undefined) — only the line-ending
+      // clause's own argument (8th arg) carries a token, and it still resolves.
+      await when[3].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '<%random|from("/r/n")%>', undefined, 'a\nb');
+
+      expect(aut.lastTransaction.request.body).toBe('a\r\nb');
     });
   });
 
@@ -586,7 +673,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const { when } = registerAndCaptureHandlers();
       const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', '2']]);
 
-      await expect(when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, '{"a":1}', undefined, dataTable))
+      await expect(when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, '{"a":1}', undefined, dataTable))
         .rejects.toThrow(/DataTable overrides can only be used with "json", "xml" or "yaml" body/);
     });
 
@@ -595,7 +682,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const { when } = registerAndCaptureHandlers();
       const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', '2'], ['$.b', 'new']]);
 
-      await when[2].handler('POST', undefined, 'AUT', '/users', undefined, 'json', '{"a":1}', undefined, dataTable);
+      await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1}', undefined, dataTable);
 
       expect(aut.lastTransaction.request.body).toBe('{"a":"2","b":"new"}');
     });
@@ -605,7 +692,7 @@ describe('wireApiRequestStepDefinitions', () => {
       const { when } = registerAndCaptureHandlers();
       const dataTable = makeDataTable([['XPath', 'Value'], ['/a', 'updated']]);
 
-      await when[2].handler('POST', undefined, 'AUT', '/users', undefined, 'xml', '<a>1</a>', undefined, dataTable);
+      await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a>1</a>', undefined, dataTable);
 
       expect(aut.lastTransaction.request.body).toBe('<a>updated</a>');
     });
@@ -615,9 +702,181 @@ describe('wireApiRequestStepDefinitions', () => {
       const { when } = registerAndCaptureHandlers();
       const dataTable = makeDataTable([['XPath', 'Value'], ['/a/@id', '_undefined']]);
 
-      await when[2].handler('POST', undefined, 'AUT', '/users', undefined, 'xml', '<a id="1">text</a>', undefined, dataTable);
+      await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a id="1">text</a>', undefined, dataTable);
 
       expect(aut.lastTransaction.request.body).toBe('<a>text</a>');
+    });
+
+    describe("'JSON-Path' column — '_null'/'_undefined' sentinel support (new; 'XPath' is deliberately untouched)", () => {
+
+      it("bare '_undefined' deletes the property, same as always", async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', '_undefined']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1,"b":2}', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('{"b":2}');
+      });
+
+      it("bare '_null' sets the property to a real null — new capability, never worked before this session", async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', '_null']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1}', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('{"a":null}');
+      });
+
+      it("unquoted 'json:_undefined'/'json:_null' behave the same as bare — neither is valid JSON syntax on its own", async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', 'json:_undefined'], ['$.b', 'json:_null']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1,"b":2,"c":3}', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('{"b":null,"c":3}');
+      });
+
+      it("quoted 'json:\"_undefined\"' sets the literal string — never deletes", async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', 'json:"_undefined"']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1}', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('{"a":"_undefined"}');
+      });
+
+      it("'XPath' rows are untouched — a bare '_undefined' there still deletes via the original, unrelated mechanism, not the new one", async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['XPath', 'Value'], ['/a/b', '_undefined']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a><b>1</b></a>', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('<a/>');
+      });
+    });
+
+    describe("'XPath' column — 'xml:' cast splices a whole element in (replace and create)", () => {
+
+      it("replaces an existing element wholesale, including its own attributes", async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['XPath', 'Value'], ['/a/b', 'xml:<b wibble="wobble">more bye</b>']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a><b>1</b></a>', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('<a><b wibble="wobble">more bye</b></a>');
+      });
+
+      it("creates a new element at a zero-match path when the fragment's own root tag matches the path's leaf name", async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['XPath', 'Value'], ['/a/c', 'xml:<c wibble="wobble">more bye</c>']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a/>', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('<a><c wibble="wobble">more bye</c></a>');
+      });
+
+      it("throws, naming both, when the fragment's root tag disagrees with a zero-match path's own leaf element name", async () => {
+        await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['XPath', 'Value'], ['/a/newchild', 'xml:<c>bye</c>']]);
+
+        await expect(
+          when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a/>', undefined, dataTable)
+        ).rejects.toThrow(/Cannot create \[newchild\] from an XML fragment whose own root element is \[c\]/);
+      });
+
+      it("throws when an 'xml:' fragment targets an attribute — attributes are always text-only", async () => {
+        await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['XPath', 'Value'], ['/a/@id', 'xml:<c/>']]);
+
+        await expect(
+          when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a id="1"/>', undefined, dataTable)
+        ).rejects.toThrow(/attribute.*only ever hold text/s);
+      });
+    });
+
+    describe("'JSON-Path'/'XPath' column detokenisation — two independent settings", () => {
+
+      afterEach(() => {
+        delete process.env.CONTROLIUM_DETOKENISE_JSON_PATH_COLUMN;
+        delete process.env.CONTROLIUM_DETOKENISE_XPATH_COLUMN;
+        Detokeniser.resetCallbacks();
+      });
+
+      it("'JSON-Path' column is detokenised by default", async () => {
+        Detokeniser.addCallback('fixed', () => 'a');
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.<%fixed%>', '2']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1}', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('{"a":"2"}');
+      });
+
+      it("'XPath' column is detokenised by default", async () => {
+        Detokeniser.addCallback('fixed', () => '1');
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['XPath', 'Value'], ['/a[@id="<%fixed%>"]', 'updated']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a id="1">text</a>', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('<a id="1">updated</a>');
+      });
+
+      it("'Detokenise JSON-Path column'=false leaves the path's token text literal — a new, literally-named property is added", async () => {
+        process.env.CONTROLIUM_DETOKENISE_JSON_PATH_COLUMN = 'false';
+        Detokeniser.addCallback('fixed', () => 'a');
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.<%fixed%>', '2']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1}', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('{"a":1,"<%fixed%>":"2"}');
+      });
+
+      it("'Detokenise XPath column'=false leaves the path's token text literal — the predicate no longer matches, and the call rejects", async () => {
+        process.env.CONTROLIUM_DETOKENISE_XPATH_COLUMN = 'false';
+        Detokeniser.addCallback('fixed', () => '1');
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['XPath', 'Value'], ['/a[@id="<%fixed%>"]', 'updated']]);
+
+        await expect(when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a id="1">text</a>', undefined, dataTable))
+          .rejects.toThrow(/does not exist/);
+      });
+
+      it('the two settings are independent — JSON-Path off does not turn XPath off too', async () => {
+        process.env.CONTROLIUM_DETOKENISE_JSON_PATH_COLUMN = 'false';
+        Detokeniser.addCallback('fixed', () => '1');
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['XPath', 'Value'], ['/a[@id="<%fixed%>"]', 'updated']]);
+
+        await when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', '<a id="1">text</a>', undefined, dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('<a id="1">updated</a>');
+      });
+
+      it("an invalid raw setting value throws, naming the setting and its source", async () => {
+        process.env.CONTROLIUM_DETOKENISE_JSON_PATH_COLUMN = 'maybe';
+        await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', '2']]);
+
+        await expect(when[2].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', '{"a":1}', undefined, dataTable))
+          .rejects.toThrow(/'Detokenise JSON-Path column'.*must be exactly 'true' or 'false'/);
+      });
     });
   });
 
@@ -657,7 +916,7 @@ describe('wireApiRequestStepDefinitions', () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
 
-        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, 'json', 'request-body/base.json');
+        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', 'request-body/base.json');
 
         expect(aut.lastTransaction.request.body).toBe('{"a":1}');
         expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/json');
@@ -667,7 +926,7 @@ describe('wireApiRequestStepDefinitions', () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
 
-        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, 'xml', 'request-body/base.xml');
+        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', 'request-body/base.xml');
 
         expect(aut.lastTransaction.request.body).toBe('<a>1</a>');
         expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/xml');
@@ -677,7 +936,7 @@ describe('wireApiRequestStepDefinitions', () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
 
-        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, 'yaml', 'request-body/base.yaml');
+        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'yaml', 'request-body/base.yaml');
 
         expect(aut.lastTransaction.request.body).toBe('a: 1\n');
         expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/yaml');
@@ -687,7 +946,7 @@ describe('wireApiRequestStepDefinitions', () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
 
-        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'request-body/plain.txt');
+        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, 'request-body/plain.txt');
 
         expect(aut.lastTransaction.request.body).toBe('plain text value');
         expect(aut.lastTransaction.request.headers['Content-Type']).toBeUndefined();
@@ -697,7 +956,7 @@ describe('wireApiRequestStepDefinitions', () => {
         await createStubAut();
         const { when } = registerAndCaptureHandlers();
 
-        await expect(when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'request-body/does-not-exist.txt'))
+        await expect(when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, 'request-body/does-not-exist.txt'))
           .rejects.toThrow();
       });
 
@@ -708,12 +967,91 @@ describe('wireApiRequestStepDefinitions', () => {
         // testdata/request-body/base.bin: 89 50 4e 47 0d 0a 1a 0a ff 20 0a 20 — a non-UTF-8
         // byte (0xff) and surrounding whitespace bytes that a text-based load (trim +
         // UTF-8 decode) would corrupt or strip.
-        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, 'bin', 'request-body/base.bin');
+        await when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'bin', 'request-body/base.bin');
 
         const body = aut.lastTransaction.request.body as Buffer;
         expect(Buffer.isBuffer(body)).toBe(true);
         expect(body).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x20, 0x0a, 0x20]));
         expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/octet-stream');
+      });
+
+      describe('"detokenised" — file content', () => {
+
+        afterEach(() => {
+          Detokeniser.reset();
+        });
+
+        it('resolves a token in the loaded file content before the "json" parse', async () => {
+          Detokeniser.tokenStartStop = '[[]]';
+          Detokeniser.delimiter = ';';
+          const aut = await createStubAut();
+          const { when } = registerAndCaptureHandlers();
+
+          // testdata/request-body/tokenised.json: {"ref": "[[random;digits;4]]"}
+          await when[4].handler('POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'json', 'request-body/tokenised.json');
+
+          const body = JSON.parse(aut.lastTransaction.request.body as string);
+          expect(body.ref).toMatch(/^[0-9]{4}$/);
+        });
+
+        it('resolves a token in the loaded file content before the "yaml" parse', async () => {
+          Detokeniser.tokenStartStop = '[[]]';
+          Detokeniser.delimiter = ';';
+          const aut = await createStubAut();
+          const { when } = registerAndCaptureHandlers();
+
+          // testdata/request-body/tokenised.yaml: ref: "[[random;digits;4]]"
+          await when[4].handler('POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'yaml', 'request-body/tokenised.yaml');
+
+          expect(aut.lastTransaction.request.body).toMatch(/^ref: ['"][0-9]{4}['"]\n$/);
+        });
+
+        it('without "detokenised", the same file content is sent as literal, unresolved token text', async () => {
+          Detokeniser.tokenStartStop = '[[]]';
+          Detokeniser.delimiter = ';';
+          const aut = await createStubAut();
+          const { when } = registerAndCaptureHandlers();
+
+          await when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'text', 'request-body/tokenised.json');
+
+          expect(aut.lastTransaction.request.body).toContain('[[random;digits;4]]');
+        });
+      });
+
+      describe('"detokenised" on a "bin" file — never actually detokenises the bytes', () => {
+
+        afterEach(() => {
+          delete process.env.CONTROLIUM_ERROR_ON_DETOKENISED_BIN_FILE;
+        });
+
+        it('is tolerated as a no-op by default — bytes load exactly as without "detokenised"', async () => {
+          const aut = await createStubAut();
+          const { when } = registerAndCaptureHandlers();
+
+          await when[4].handler('POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'bin', 'request-body/base.bin');
+
+          const body = aut.lastTransaction.request.body as Buffer;
+          expect(body).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x20, 0x0a, 0x20]));
+        });
+
+        it('throws when the \'Error on detokenised bin file\' setting resolves to \'true\'', async () => {
+          process.env.CONTROLIUM_ERROR_ON_DETOKENISED_BIN_FILE = 'true';
+          await createStubAut();
+          const { when } = registerAndCaptureHandlers();
+
+          await expect(when[4].handler('POST', undefined, 'AUT', '/users', undefined, 'detokenised ', 'bin', 'request-body/base.bin'))
+            .rejects.toThrow(/'detokenised' was used on a "bin" file.*rejected/);
+        });
+
+        it('the setting has no effect when "detokenised" isn\'t written at all', async () => {
+          process.env.CONTROLIUM_ERROR_ON_DETOKENISED_BIN_FILE = 'true';
+          const aut = await createStubAut();
+          const { when } = registerAndCaptureHandlers();
+
+          await when[4].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'bin', 'request-body/base.bin');
+
+          expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/octet-stream');
+        });
       });
     });
 
@@ -724,7 +1062,7 @@ describe('wireApiRequestStepDefinitions', () => {
         const { when } = registerAndCaptureHandlers();
         const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.b', 'added']]);
 
-        await when[5].handler('POST', undefined, 'AUT', '/users', undefined, 'json', 'request-body/base.json', dataTable);
+        await when[5].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'json', 'request-body/base.json', dataTable);
 
         expect(aut.lastTransaction.request.body).toBe('{"a":1,"b":"added"}');
       });
@@ -734,7 +1072,7 @@ describe('wireApiRequestStepDefinitions', () => {
         const { when } = registerAndCaptureHandlers();
         const dataTable = makeDataTable([['XPath', 'Value'], ['/a', 'updated']]);
 
-        await when[5].handler('POST', undefined, 'AUT', '/users', undefined, 'xml', 'request-body/base.xml', dataTable);
+        await when[5].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'xml', 'request-body/base.xml', dataTable);
 
         expect(aut.lastTransaction.request.body).toBe('<a>updated</a>');
       });
@@ -744,7 +1082,7 @@ describe('wireApiRequestStepDefinitions', () => {
         const { when } = registerAndCaptureHandlers();
         const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', '2']]);
 
-        await expect(when[5].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'request-body/plain.txt', dataTable))
+        await expect(when[5].handler('POST', undefined, 'AUT', '/users', undefined, undefined, undefined, 'request-body/plain.txt', dataTable))
           .rejects.toThrow(/DataTable overrides can only be used with "json", "xml" or "yaml" body/);
       });
 
@@ -753,7 +1091,7 @@ describe('wireApiRequestStepDefinitions', () => {
         const { when } = registerAndCaptureHandlers();
         const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', '2']]);
 
-        await expect(when[5].handler('POST', undefined, 'AUT', '/users', undefined, 'bin', 'request-body/base.bin', dataTable))
+        await expect(when[5].handler('POST', undefined, 'AUT', '/users', undefined, undefined, 'bin', 'request-body/base.bin', dataTable))
           .rejects.toThrow(/DataTable overrides can only be used with "json", "xml" or "yaml" body/);
       });
     });

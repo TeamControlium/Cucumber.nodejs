@@ -42,6 +42,17 @@ Feature: Scratch example — DocString body requests, every structural combinati
       | Framework Debug       | 'GET'        | [Scratch Target App] |
       | Framework Debug       | "GET"        | [Scratch Target App] |
 
+  Scenario Outline: explicit "text" DocString body — <methodQuoted> to <target>
+    Explicit "text" kind word behaves identically to bare form above.
+    When a <methodQuoted> request to <target> path '/my-body', [text] body:
+      """
+      plain text value
+      """
+    Examples:
+      | methodQuoted | target               |
+      | 'POST'       | AUT                  |
+      | "DELETE"     | [Scratch Target App] |
+
 
   
   Scenario Outline: DocString (<Logging Level>) <bodyKind> body — <methodQuoted> to <target>
@@ -103,10 +114,21 @@ Feature: Scratch example — DocString body requests, every structural combinati
       | Framework Debug       | 'DELETE'     | [Scratch Target App] | yaml     | a: 1             |
       | Framework Debug       | "WIBBLE"     | [Scratch Target App] | yaml     | a: 1             |
 
-  
+  Scenario Outline: DocString json body — target identified as API (not an AUT) — <target>
+    Targets real external API (Postman Echo) instead of local AUT. '/post' is
+    Postman Echo's own echo route.
+    When a 'POST' request to <target> path '/post', [json] body:
+      """
+      {"a":1}
+      """
+    Examples:
+      | target         |
+      | API            |
+      | [Postman Echo] |
+
   Scenario Outline: DocString (<Logging Level>) line-ending override — (<lineEnding> line endings)
-    Excersize every line-ending escape form the DocString body step supports across a
-    fixed method and target.
+    Excersize every line-ending escape form DocString body step supports across fixed
+    method and target.
     Given Logging level is set to [<Logging Level>]
     When a 'GET' request to AUT path '/my-body', body ('<lineEnding>' line endings):
       """

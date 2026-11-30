@@ -3,23 +3,21 @@ Feature: Scratch example — JSON body built entirely from a DataTable, every st
 
   Exercises:
   `When a '<method>' request to (AUT|[name]) path '<path>', json body;` + a DataTable —
-  no literal/file base at all; the body is built from nothing (an empty `{}`) purely by the
+  no literal/file base at all; body is built from nothing (empty `{}`) purely by
   DataTable's own JSON-Path/Value rows.
   Two areas of test;
   1. A single flat row
   2. Multiple rows, nested paths, and a spread of ValueExpression casts on the Value column
   (plain string, number:, boolean:, json:)
-  "xml"/"yaml"/bare body have no equivalent — there's no established "build a whole
-  document from path-mutations against nothing" convention for them (JsonUtils.updateJSONObject
-  happily creates missing intermediate objects/arrays; nothing else here does) — so neither
-  is an area of test here. Identifying target by name or AUT.
+  xml/yaml/bare body have no equivalent — there is no "empty but valid" document to
+  build from the way JSON's `{}` allows. Identifying target by name or AUT.
 
   Background: Scratch Target App is running
     Given Application [Scratch Target App] is running
 
   Scenario Outline: (<Logging Level>) - JSON body built entirely from a DataTable — <methodQuoted> to <target>
     Excersize Method quoting using single or double quotes across request target identified
-    by name or AUT, with a single flat JSON-Path/Value row.
+    by name or AUT, with single flat JSON-Path/Value row.
     When Logging level is set to [<Logging Level>]
     When a <methodQuoted> request to <target> path '/my-body', json body;
       | JSON-Path | Value                |
@@ -55,7 +53,7 @@ Feature: Scratch example — JSON body built entirely from a DataTable, every st
       | $.address.city | London                                           |
       | $.tags[0]      | admin                                            |
       | $.tags[1]      | json:"editor"                                    |
-      | $.profile      | json:{"nested": [[random;from('true','false')]]} |
+      | $.profile      | detokenise,json:{"nested": <%random;from('true','false')%>} |
     Examples:
       | Logging Level         |
       | Error                 |
@@ -64,13 +62,23 @@ Feature: Scratch example — JSON body built entirely from a DataTable, every st
       | Framework Information |
       | Framework Debug       |
 
+  Scenario: an array of objects, built purely from indexed paths — $.items[0].name/$.items[1].name-shaped
+    Builds whole array of sibling objects, not just one nested object — each missing
+    index/property created same way as any other nested-path row above.
+    When a 'POST' request to AUT path '/my-body', json body;
+      | JSON-Path         | Value |
+      | $.items[0].name   | Alice |
+      | $.items[0].age    | number:30 |
+      | $.items[1].name   | Bob   |
+      | $.items[1].age    | number:40 |
+
   Scenario Outline: JSON body built entirely from a DataTable (<Logging Level>)
-    Excersize every logging level against a representative DataTable-built JSON body.
+    Crosses logging level with representative DataTable-built JSON body.
     Given Logging level is set to [<Logging Level>]
     When a 'POST' request to AUT path '/my-body', json body;
       | JSON-Path | Value                      |
       | $.name    | Bob                        |
-      | $.age     | number:[[random;digits;2]] |
+      | $.age     | detokenise,number:<%random;digits;2%> |
     Examples:
       | Logging Level         |
       | Test Information      |

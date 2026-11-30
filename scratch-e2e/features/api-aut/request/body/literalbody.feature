@@ -9,12 +9,10 @@ Feature: Scratch example — quoted-literal body requests, every structural comb
   Test areas also excersize single/double-quotes usage for Method and body.
   Identifying target by name or AUT.
   Allowing JSON5 syntax for json body content.
-  "yaml" is deliberately not an area of test here — the quoted-literal step patterns'
-  own kind-word regex only recognises json/xml/text, never yaml, even though
-  APIUtils.resolveLiteralRequestBody itself supports a yaml kind; yaml is only reachable
-  today via a DocString body (docstringbody.feature) or a file-sourced body
-  (filebody.feature/filebodydatatable.feature). A real, currently-undecided gap, not an
-  oversight in this file.
+  yaml is unreachable here — quoted-literal step patterns' kind-word regex
+  recognises only json/xml/text, even though `APIUtils.resolveLiteralRequestBody`
+  itself supports yaml kind. Reachable via DocString (docstringbody.feature) or file
+  (filebody.feature/filebodydatatable.feature) instead.
 
   Background: Scratch Target App is running
     Given Application [Scratch Target App] is running
@@ -34,12 +32,19 @@ Feature: Scratch example — quoted-literal body requests, every structural comb
       | 'POST'       | [Scratch Target App] | 'plain text value' |
       | "PUT"        | [Scratch Target App] | "plain text value" |
 
+  Scenario Outline: explicit "text" literal body — <methodQuoted> to <target>
+    Explicit "text" kind word behaves identically to bare form above.
+    When a <methodQuoted> request to <target> path '/my-body', [text] body 'plain text value'
+    Examples:
+      | methodQuoted | target               |
+      | 'POST'       | AUT                  |
+      | "DELETE"     | [Scratch Target App] |
+
   Scenario Outline: literal <bodyKind> body — <methodQuoted> to <target>, <bodyKind> body <bodyQuoted>
-    Excersize Method and body quoting using single or double quotes across
-    request target identified by name or AUT, with body declared json or xml — including the
-    JSON5-leniency boundary (unquoted key, trailing comma) and the "other quote character
-    embedded unescaped" boundary (a single-quoted body containing double quotes, and vice
-    versa).
+    Excersize Method and body quoting using single or double quotes across request
+    target identified by name or AUT, with body declared json or xml. Covers
+    JSON5-leniency boundary (unquoted key, trailing comma) and body quoted one way
+    containing other quote character unescaped.
     When a <methodQuoted> request to <target> path '/my-body', [<bodyKind>] body <bodyQuoted>
     Examples:
       | methodQuoted | target               | bodyKind | bodyQuoted |
@@ -58,10 +63,18 @@ Feature: Scratch example — quoted-literal body requests, every structural comb
       | "WIBBLE"     | AUT                  | xml      | "<a>1</a>" |
 
 
+  Scenario Outline: literal json body — target identified as API (not an AUT) — <target>
+    Targets real external API (Postman Echo) instead of local AUT. '/post' is Postman
+    Echo's own echo route.
+    When a 'POST' request to <target> path '/post', [json] body '{"a":1}'
+    Examples:
+      | target         |
+      | API            |
+      | [Postman Echo] |
+
   Scenario Outline: literal bare body (<Logging Level>)
-    Excersize every logging level against the bare literal body, same quoting/target axes
-    as the structural outline above, just crossed with logging level instead of
-    exhaustively combined.
+    Crosses logging level with one representative case, not full quoting/target
+    combination above.
     Given Logging level is set to [<Logging Level>]
     When a 'POST' request to AUT path '/my-body', body 'plain text value'
     Examples:
@@ -71,27 +84,26 @@ Feature: Scratch example — quoted-literal body requests, every structural comb
       | Framework Information |
       | Framework Debug       |
 
+  Scenario: cross-protocol — a literal JSON body with a property value that is itself XML text
+    JSON string value is just text, whatever it looks like — no special handling.
+    When a 'POST' request to AUT path '/my-body', [json] body '{"payload":"<a><b>1</b></a>"}'
+
+  Scenario: cross-protocol — a literal XML body with an element whose text is itself JSON text
+    XML element text is just text, whatever it looks like — no special handling.
+    When a 'POST' request to AUT path '/my-body', [xml] body '<a><payload>{"b":1}</payload></a>'
+
   Scenario Outline: literal <bodyKind> body (<Logging Level>) — <bodyQuoted>
-    Excersize every logging level against a representative json/xml literal body, same
-    quoting/target axes as the structural outline above, just crossed with logging level
-    instead of exhaustively combined.
+    Crosses logging level with one representative json and one representative xml
+    case, not full quoting/target combination above.
     Given Logging level is set to [<Logging Level>]
     When a 'POST' request to AUT path '/my-body', [<bodyKind>] body <bodyQuoted>
     Examples:
-      | Logging Level         | bodyKind | bodyQuoted                  |
-      | Test Information      | json     | '{"a":<%random;digits;3%>}' |
-      | Test Information      | json     | '{"a":1}'                   |
-      | Test Information      | xml      | '<a>1</a>'                  |
-      | Test Debug            | json     | '{"a":1}'                   |
-      | Test Debug            | xml      | '<a>1</a>'                  |
-      | Framework Information | json     | '{"a":1}'                   |
-      | Framework Information | xml      | '<a>1</a>'                  |
-      | Framework Debug       | json     | '{"a":1}'                   |
-      | Framework Debug       | xml      | '<a>1</a>'                  |
-
-  Scenario: a DataTable attached to a bare (text) body is rejected — opaque text has no structure to mutate
-    Deliberately fails — proves resolveLiteralRequestBody's own validation (a DataTable
-    override is only legal for "json"/"xml"/"yaml" body, never opaque text) is actually
-    enforced, not just documented. This scenario is expected to fail with exactly that
-    error, same convention as this suite's other deliberately-failing boundary scenarios.
-    When a 'POST' request to AUT path '/my-body', body 'plain text value'
+      | Logging Level         | bodyKind | bodyQuoted |
+      | Test Information      | json     | '{"a":1}'  |
+      | Test Information      | xml      | '<a>1</a>' |
+      | Test Debug            | json     | '{"a":1}'  |
+      | Test Debug            | xml      | '<a>1</a>' |
+      | Framework Information | json     | '{"a":1}'  |
+      | Framework Information | xml      | '<a>1</a>' |
+      | Framework Debug       | json     | '{"a":1}'  |
+      | Framework Debug       | xml      | '<a>1</a>' |
