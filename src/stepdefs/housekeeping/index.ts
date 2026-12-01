@@ -2,12 +2,16 @@ import { wireEnvironmentStepDefinitions } from './environment.steps.js';
 import type { CucumberGivenAPI } from './environment.steps.js';
 import { wireLoggingStepDefinitions } from './logging.steps.js';
 import type { CucumberWhenAPI } from './logging.steps.js';
+import { wireSettingsStepDefinitions } from './settings.steps.js';
 
 export { wireEnvironmentStepDefinitions } from './environment.steps.js';
 export type { CucumberGivenAPI } from './environment.steps.js';
 
 export { wireLoggingStepDefinitions } from './logging.steps.js';
 export type { CucumberWhenAPI as CucumberLoggingWhenAPI } from './logging.steps.js';
+
+export { wireSettingsStepDefinitions } from './settings.steps.js';
+export type { CucumberGivenAPI as CucumberSettingsGivenAPI } from './settings.steps.js';
 
 /**
  * The slice of `@cucumber/cucumber` `wireHousekeepingStepDefinitions` needs — the union of
@@ -26,4 +30,5 @@ export interface CucumberGivenWhenAPI {
 export function wireHousekeepingStepDefinitions(cucumber: CucumberGivenWhenAPI): void {
   wireEnvironmentStepDefinitions(cucumber);
   wireLoggingStepDefinitions(cucumber);
+  wireSettingsStepDefinitions(cucumber);
 }

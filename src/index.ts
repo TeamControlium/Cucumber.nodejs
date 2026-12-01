@@ -1,7 +1,7 @@
 import type { After, AfterAll, Before, BeforeAll, BeforeStep, ITestStepHookParameter, IWorld, setDefaultTimeout } from '@cucumber/cucumber';
 import he from 'he';
 
-import { LifecycleHooks, SettingsRegistry } from '@controlium/framework';
+import { LifecycleHooks } from '@controlium/framework';
 import { Detokeniser, Logger, LogLevels, Settings, Utils } from '@controlium/utils';
 
 export {
@@ -9,6 +9,7 @@ export {
   wireHousekeepingStepDefinitions,
   wireEnvironmentStepDefinitions,
   wireLoggingStepDefinitions,
+  wireSettingsStepDefinitions,
   wireApiStepDefinitions,
   wireApiLaunchStepDefinitions,
   wireApiHeaderStepDefinitions,
@@ -129,10 +130,11 @@ function guardStepDataTableExistance({ pickleStep }: ITestStepHookParameter): vo
  *
  * wireCucumberHooks(Cucumber);
  *
- * Also binds each test's Cucumber World to `@controlium/utils`'s `Settings` context
- * (`Settings.setContext`/`clearContext`) for the duration of that test, so
- * `profileParameterName`-sourced settings (Detokeniser, bootstrapping, anywhere else) can
- * resolve against the World without it being threaded through explicitly.
+ * Also binds each test's Cucumber World to `@controlium/utils`'s `Settings`
+ * (`Settings.setTestRunnerParameters`/`clearTestRunnerParameters`) for the duration of
+ * that test, so `testRunnerParameterName`-sourced settings (Detokeniser, bootstrapping,
+ * anywhere else) can resolve against the World without it being threaded through
+ * explicitly.
  *
  * @param cucumber - The `@cucumber/cucumber` module itself
  *   (`import * as Cucumber from '@cucumber/cucumber'`), passed in rather than imported
@@ -171,23 +173,24 @@ export function wireCucumberHooks(cucumber: CucumberHookAPI): void {
   // any individual step definition's own handler.
   cucumber.BeforeStep(guardStepDataTableExistance);
 
-  // Cucumber runs Before hooks in registration order. Settings.setContext runs before
-  // beforeTest() — not after — because beforeTest() itself now resolves/applies
+  // Cucumber runs Before hooks in registration order. Settings.setTestRunnerParameters runs
+  // before beforeTest() — not after — because beforeTest() itself now resolves/applies
   // Logger.loggingLevel/maxLines from settings (see @controlium/framework's own doc comment
-  // on beforeTest), and a profileParameterName-sourced setting (e.g. $.logLevel) can only
-  // resolve correctly once Settings' context is actually bound to this test's World/parameters.
+  // on beforeTest), and a testRunnerParameterName-sourced setting (e.g. $.logLevel) can only
+  // resolve correctly once Settings' test-runner-parameters binding is actually bound to this
+  // test's World/parameters.
   cucumber.Before({ name: 'Controlium framework: Cucumber logging callback & settings context' }, async function (this: IWorld) {
     Logger.logOutputCallback = buildAttachCallback(this);
     Logger.writeLine(LogLevels.TestInformation, 'Started test.\n - Wired Framework logger output to Cucumber world.attach');
-    // `this.parameters` — NOT `this` — is the object `profileParameterName` JSONPaths (e.g.
+    // `this.parameters` — NOT `this` — is the object `testRunnerParameterName` JSONPaths (e.g.
     // API_AUTWrapper.loadSettings's `$.testAUTs.<appName>.port`) actually need to
     // query: it's Cucumber's own worldParameters bag (from cucumber.js's `worldParameters`),
-    // the thing a profile's settings actually land on. `this` itself is the World wrapper
-    // (attach/log/link/parameters) — passing it directly would make every JSONPath miss,
-    // since `testAUTs` lives at `this.parameters.testAUTs`, not `this.testAUTs`.
+    // the thing these test runner parameters actually land on. `this` itself is the World
+    // wrapper (attach/log/link/parameters) — passing it directly would make every JSONPath
+    // miss, since `testAUTs` lives at `this.parameters.testAUTs`, not `this.testAUTs`.
     // Confirmed against Cucumber-JS's own `IWorld` shape directly — `worldParameters` always
     // lands under `.parameters`, never spread onto the World object itself.
-    Settings.setContext({ sourceName: 'World', parameters: this.parameters });
+    Settings.setTestRunnerParameters({ sourceName: 'World', parameters: this.parameters });
     //
     // Detokeniser defaultr delimiter is '|'.  This wont work with Cucumber due to | being used as
     // a column delimiter in a DataTable.  So change to ';'.
@@ -195,12 +198,13 @@ export function wireCucumberHooks(cucumber: CucumberHookAPI): void {
     await LifecycleHooks.beforeTest();
   });
 
-  // afterTest() itself now clears Settings' context and Logger's output callback — see
-  // its own doc comment in @controlium/framework. That clearing moved there specifically so
-  // no driver (this one, a future jest-driver, anything else) has to independently remember
-  // to do it — a driver's own Before-side wiring only ever SETS this ambient state (which
-  // afterTest() structurally can't do itself, since it never receives the runner's own
-  // World/context), never clears it.
+  // afterTest() itself now clears Settings' test-runner-parameters binding, Settings' own
+  // per-test registration/override cache, and Logger's output callback — see its own doc
+  // comment in @controlium/framework. That clearing moved there specifically so no driver
+  // (this one, a future jest-driver, anything else) has to independently remember to do it —
+  // a driver's own Before-side wiring only ever SETS this ambient state (which afterTest()
+  // structurally can't do itself, since it never receives the runner's own World/parameters),
+  // never clears it.
   cucumber.After({ name: 'Controlium framework: end test' }, LifecycleHooks.afterTest);
 
   cucumber.AfterAll(LifecycleHooks.afterSuite);
@@ -215,16 +219,17 @@ export interface CucumberTimeoutAPI {
 }
 
 /**
- * Resolves a default Cucumber step timeout via `@controlium/framework`'s
- * `SettingsRegistry.resolve('Default Step Timeout', overrides)` (env var, then npm package
- * config, then the given default) and applies it with `cucumber.setDefaultTimeout`. Separate
- * from {@link wireCucumberHooks} — order-independent, and a suite that wants to resolve/set
- * its own timeout is free to skip this entirely.
+ * Resolves a default Cucumber step timeout via `@controlium/utils`'s
+ * `Settings.get('Default Step Timeout', overrides)` (env var, then npm package config, then
+ * the given default) and applies it with `cucumber.setDefaultTimeout`. Separate from
+ * {@link wireCucumberHooks} — order-independent, and a suite that wants to resolve/set its
+ * own timeout is free to skip this entirely.
  *
  * Overrides the registered setting's own generic defaults with this driver's established env
- * var/npm-config naming (`CUCUMBER_STEP_TIMEOUT`/`testStepTimeout`) via `SettingsRegistry.resolve`'s
- * own per-call `overrides` parameter — unchanged from before this resolution logic moved into
- * `@controlium/framework`, so existing suites' configuration keeps working exactly as it did.
+ * var/npm-config naming (`CUCUMBER_STEP_TIMEOUT`/`testStepTimeout`) via `Settings.get`'s own
+ * per-call `overrides` parameter — unchanged from before this resolution logic moved into
+ * `@controlium/framework`'s `lifecycle.ts`, so existing suites' configuration keeps working
+ * exactly as it did.
  *
  * @param cucumber - The `@cucumber/cucumber` module itself, same convention as
  *   {@link wireCucumberHooks}.
@@ -262,11 +267,11 @@ export function wireCucumberStepTimeout(
     );
   }
 
-  const timeoutMs = SettingsRegistry.resolve<number>('Default Step Timeout', {
+  const timeoutMs = Settings.get<number>('Default Step Timeout', {
     processEnvName: options?.processEnvName ?? 'CUCUMBER_STEP_TIMEOUT',
     npmPackageConfigName: options?.npmPackageConfigName ?? 'testStepTimeout',
     defaultValue: options?.defaultValue ?? 30000,
-  });
+  }).value as number;
 
   cucumber.setDefaultTimeout(timeoutMs);
 }

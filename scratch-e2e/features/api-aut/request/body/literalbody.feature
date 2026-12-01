@@ -75,7 +75,7 @@ Feature: Scratch example — quoted-literal body requests, every structural comb
   Scenario Outline: literal bare body (<Logging Level>)
     Crosses logging level with one representative case, not full quoting/target
     combination above.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'POST' request to AUT path '/my-body', body 'plain text value'
     Examples:
       | Logging Level         |
@@ -95,7 +95,7 @@ Feature: Scratch example — quoted-literal body requests, every structural comb
   Scenario Outline: literal <bodyKind> body (<Logging Level>) — <bodyQuoted>
     Crosses logging level with one representative json and one representative xml
     case, not full quoting/target combination above.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'POST' request to AUT path '/my-body', [<bodyKind>] body <bodyQuoted>
     Examples:
       | Logging Level         | bodyKind | bodyQuoted |

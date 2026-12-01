@@ -1,4 +1,13 @@
-import { Logger } from '@controlium/utils';
+import { Logger, Settings } from '@controlium/utils';
+
+// Side-effect-only import — this step relies on 'Log Level' already being registered with
+// Settings, which happens in @controlium/framework's lifecycle.ts at module load. In a real
+// suite that registration has always already run by the time any step executes, because
+// wireCucumberHooks (this package's own index.ts) imports LifecycleHooks from
+// @controlium/framework before Cucumber ever calls a step. This spec file tests
+// wireLoggingStepDefinitions in isolation from index.ts, so it must trigger that same
+// registration itself.
+import '@controlium/framework';
 
 import { wireLoggingStepDefinitions } from './logging.steps.js';
 
@@ -29,49 +38,30 @@ describe('wireLoggingStepDefinitions', () => {
     expect(() => wireLoggingStepDefinitions({} as any)).toThrow(/\[cucumber\.When\] must be a function/);
   });
 
-  it('registers exactly 2 patterns', () => {
+  it('registers exactly 1 pattern', () => {
     const { when } = registerAndCaptureHandlers();
-    expect(when).toHaveLength(2);
-  });
-
-  describe('"Logging level is set to [...]" — pattern matching', () => {
-
-    it('captures the level verbatim', () => {
-      const { when } = registerAndCaptureHandlers();
-      expect('Logging level is set to [Test Debug]'.match(when[0].pattern)?.slice(1)).toEqual(['Test Debug']);
-      expect('Logging level is set to [Warning]'.match(when[0].pattern)?.slice(1)).toEqual(['Warning']);
-    });
-
-    it('is not restricted to a fixed enum of level names — any bracketed text matches', () => {
-      const { when } = registerAndCaptureHandlers();
-      expect('Logging level is set to [NoOutput]'.match(when[0].pattern)?.slice(1)).toEqual(['NoOutput']);
-      expect('Logging level is set to [Not A Real Level]'.match(when[0].pattern)?.slice(1)).toEqual(['Not A Real Level']);
-    });
+    expect(when).toHaveLength(1);
   });
 
   describe('wired behaviour', () => {
 
     afterEach(() => {
       delete process.env.TEST_LOG_LEVEL;
+      Settings.clearTestOverride('Log Level');
       Logger.loggingLevel = 'Framework Debug';
     });
 
-    it('"set to" applies the given level directly', () => {
-      const { when } = registerAndCaptureHandlers();
-
-      when[0].handler('Test Information');
-
-      expect(Logger.loggingLevel).toBe(Logger.Levels.TestInformation);
-    });
-
-    it('"reset to settings" re-resolves from settings, discarding a "set to" override', () => {
+    it('"reset to settings" re-resolves from settings, discarding an override set via the generic settings step', () => {
       process.env.TEST_LOG_LEVEL = 'Warning';
-      const { when } = registerAndCaptureHandlers();
-
-      when[0].handler('Test Debug');
+      // Simulates what `housekeeping/settings.steps.ts`'s generic `Given setting [Log
+      // Level] is '...'` step does — forces a value via Settings.testOverride, which
+      // Settings itself immediately pushes into Logger.loggingLevel.
+      Settings.testOverride('Log Level', 'Test Debug');
+      Settings.get('Log Level');
       expect(Logger.loggingLevel).toBe(Logger.Levels.TestDebug);
 
-      when[1].handler();
+      const { when } = registerAndCaptureHandlers();
+      when[0].handler();
       expect(Logger.loggingLevel).toBe(Logger.Levels.Warning);
     });
   });

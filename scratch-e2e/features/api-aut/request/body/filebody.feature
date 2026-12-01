@@ -79,7 +79,7 @@ Feature: Scratch example — test-data-file body requests, every structural comb
   Scenario Outline: file body (<Logging Level>) — <bodyKind> file [<filename>]
     Crosses logging level with json and bin — bin specifically, since byte-exact
     content is most likely to interact oddly with beautified log line.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'POST' request to AUT path '/my-body', [<bodyKind>] file [<filename>]
     Examples:
       | Logging Level         | bodyKind | filename               |

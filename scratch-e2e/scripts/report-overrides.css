@@ -89,32 +89,39 @@ table.border-collapse .col-resize-handle.is-resizing {
   opacity: 0.25;
 }
 
-/* v4's dashboard (index.liquid) and feature-detail page (feature.liquid) both ship a row
- * of ApexCharts analytics panels — status donuts, device/browser/tag breakdowns, slowest-
- * scenario/step charts — that v3.6.2 never had. Every one of them is unconditionally
- * rendered in the Liquid source (confirmed: zero `{% if %}` around any of them) — there is
- * no `generate()` option that removes them, so this is the only way to get back to
- * something close to 3.6.2's leaner layout without forking the template.
+/* v4 ships ApexCharts analytics panels — on the dashboard (index.liquid): "Features
+ * Status" / "Scenarios Status" / "Steps Status" (kept — the actual pass/fail breakdown),
+ * then "Device & OS" / "Browsers" / "Top 10 Tags" plus a standalone "Features Status
+ * Trend" card (hidden); on every feature-detail page (feature.liquid): every analytics
+ * panel above the Scenarios list — "Scenario Distribution", "Top 10 Slowest Scenarios",
+ * "Top 10 Slowest Steps", "Step Status Breakdown", "Steps per Scenarios", "Top 10 Tags" —
+ * all hidden too, leaving just the Scenarios list itself. None of v3.6.2 had any of this,
+ * and none of it shows pass/fail status. Every one of these is unconditionally rendered in
+ * the Liquid source (confirmed: zero `{% if %}` around any of them), so there's no
+ * `generate()` option that removes them — CSS is the only way to drop them.
  *
- * Each selector anchors to one chart's own container <div id="..."> (stable, vendor-owned
- * IDs) and hides its whole parent card — title included, not just the chart canvas — via
- * :has(), rather than guessing at the card's own Tailwind class list, which is reused
- * across unrelated cards too. index.liquid's two chart rows are each wrapped in their own
- * `div.grid`, so `:has()` without a direct-child combinator reaches through to the chart
- * div nested one level deeper inside each row's individual card; the Status Trend panel is
- * a single (non-grid) card, so that one targets its immediate parent directly.
+ * Each selector targets one chart's own CARD — the `<div>` that is its chart `<div>`'s
+ * direct parent (title + chart together), via the `>` combinator — not its enclosing grid
+ * row. `#tag-distribution-chart` is reused verbatim on both the dashboard and every
+ * feature page, so a row-level `div.grid:has(...)` selector would need to already know
+ * every page a given chart id's row ever appears on; the card-level selector doesn't care.
  *
- * !important is required on the Status Trend card specifically — confirmed via the live
- * DOM that the report's own JS sets an inline `style="display: block"` directly on that
- * card (a trend-visibility toggle), which otherwise beats any stylesheet rule regardless
- * of selector specificity. Applied to all five selectors for consistency/future-proofing,
- * not just the one that needs it today.
+ * !important is required on every one of these — confirmed via scripts/charts.js: every
+ * chart on this page (hidden and kept alike) goes through the same
+ * `toggleChart(selector, hasData)` helper, which sets `card.style.display = 'block'` as an
+ * INLINE style on this same card element whenever the chart has real data — an inline
+ * style always wins over a stylesheet rule regardless of selector specificity or source
+ * order, `!important` included on only one side of the fight is not optional here.
  */
-div.grid:has(#features-chart),
-div.grid:has(#device-os-chart),
+div:has(> #device-os-chart),
+div:has(> #browser-chart),
+div:has(> #tag-distribution-chart),
 div:has(> #status-trend-chart),
-div.grid:has(#feature-scenarios-chart),
-div.grid:has(#feature-step-status-chart) {
+div:has(> #feature-scenarios-chart),
+div:has(> #slowest-scenarios-chart),
+div:has(> #slowest-steps-chart),
+div:has(> #feature-step-status-chart),
+div:has(> #feature-steps-per-scenario-chart) {
   display: none !important;
 }
 

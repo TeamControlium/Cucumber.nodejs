@@ -132,9 +132,9 @@ describe('wireCucumberHooks', () => {
     });
   });
 
-  it('sets the Settings context from the Cucumber World\'s own parameters (worldParameters), not the World wrapper itself', async () => {
+  it('sets the Settings test-runner-parameters binding from the Cucumber World\'s own parameters (worldParameters), not the World wrapper itself', async () => {
     const cucumber = makeFakeCucumber();
-    const setContextSpy = vi.spyOn(Settings, 'setContext').mockImplementation(() => undefined);
+    const setTestRunnerParametersSpy = vi.spyOn(Settings, 'setTestRunnerParameters').mockImplementation(() => undefined);
     // Shaped like a real Cucumber IWorld: worldParameters land under `.parameters`, not
     // spread onto the World object directly — see @cucumber/cucumber's own World class.
     const fakeWorldParameters = { testAUTs: { SomeApp: { port: 1234 } } };
@@ -144,13 +144,14 @@ describe('wireCucumberHooks', () => {
     const contextHook = cucumber.Before.mock.calls[0][1] as (this: object) => Promise<void>;
     await contextHook.call(fakeWorld);
 
-    expect(setContextSpy).toHaveBeenCalledWith({ sourceName: 'World', parameters: fakeWorldParameters });
+    expect(setTestRunnerParametersSpy).toHaveBeenCalledWith({ sourceName: 'World', parameters: fakeWorldParameters });
   });
 
-  // Same env var/npm-config/profile-param/default convention as the legacy framework's own
-  // equivalent (EACucumberUtils.setLoggingLevel) — see docs/design note in the commit this
-  // landed in. Resolved per-scenario (inside the same Before hook as Settings.setContext),
-  // not once at suite start, so parallel Cucumber workers each pick it up independently.
+  // Same env var/npm-config/test-runner-parameter/default convention as the legacy
+  // framework's own equivalent (EACucumberUtils.setLoggingLevel) — see docs/design note in
+  // the commit this landed in. Resolved per-scenario (inside the same Before hook as
+  // Settings.setTestRunnerParameters), not once at suite start, so parallel Cucumber
+  // workers each pick it up independently.
   describe('log level', () => {
 
     afterEach(() => {

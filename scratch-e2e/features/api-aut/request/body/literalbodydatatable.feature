@@ -125,7 +125,7 @@ Feature: Scratch example — quoted-literal body requests with DataTable, every 
   Scenario Outline: literal <bodyKind> body + DataTable (<Logging Level>)
     Crosses logging level with one representative json and one representative xml
     case, not full combination above.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'POST' request to AUT path '/my-body', [<bodyKind>] body <bodyQuoted>;
       | <pathColumn> | Value   |
       | <path>       | updated |

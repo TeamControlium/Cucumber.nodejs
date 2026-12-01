@@ -18,7 +18,7 @@ Feature: Scratch example — DocString body requests, every structural combinati
   Scenario Outline: DocString (<Logging Level>) bare body — <methodQuoted> to <target>
     Excersize Method quoting using single or double quotes across
     request target identified by name or AUT and plain DocString body.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a <methodQuoted> request to <target> path '/my-body', body:
       """
       plain text value
@@ -58,7 +58,7 @@ Feature: Scratch example — DocString body requests, every structural combinati
   Scenario Outline: DocString (<Logging Level>) <bodyKind> body — <methodQuoted> to <target>
     Excersize Method quoting using single or double quotes across
     request target identified by name or AUT, with body declared json, xml or yaml.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a <methodQuoted> request to <target> path '/my-body', [<bodyKind>] body:
       """
       <docStringContent>
@@ -129,7 +129,7 @@ Feature: Scratch example — DocString body requests, every structural combinati
   Scenario Outline: DocString (<Logging Level>) line-ending override — (<lineEnding> line endings)
     Excersize every line-ending escape form DocString body step supports across fixed
     method and target.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'GET' request to AUT path '/my-body', body ('<lineEnding>' line endings):
       """
       a

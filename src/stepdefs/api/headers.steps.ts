@@ -59,6 +59,26 @@ async function extractNextRequestDataTableHeaderExpressions(dataTable: DataTable
 }
 
 /**
+ * Resolves a quoted literal header-data capture — exactly one of `singleQuoted`/
+ * `doubleQuoted` is defined, never both (see this file's own class doc, "Quoted literal
+ * values" section, for why two capture groups rather than one plus a delimiter
+ * backreference) — into a typed headers object. Detokenises the text first when
+ * `shouldDetokenise` is true, before JSON5-parsing it — the step wording's own
+ * `detokenised` keyword controls this, off by default; see this file's own class doc,
+ * "Detokenisation" section, for the full convention.
+ */
+async function resolveLiteralHeaders(
+  singleQuoted: string | undefined,
+  doubleQuoted: string | undefined,
+  shouldDetokenise: boolean,
+  context: string
+): Promise<Record<string, unknown>> {
+  const headerData = singleQuoted ?? doubleQuoted as string;
+  const resolvedHeaderData = shouldDetokenise ? await Detokeniser.doAsync(headerData) : headerData;
+  return JsonUtils.parseObjectLiteral(resolvedHeaderData, context, true);
+}
+
+/**
  * Applies a resolved headers object to `aut`'s session-level headers, via
  * `setHeaders`/`mergeHeaders` depending on `mode`. Validated via
  * {@link APIUtils.assertPrimitiveValues} first — shared by both this and
@@ -105,20 +125,23 @@ function applyNextRequestHeaders(
 
 /**
  * Loads a test-data file's contents as a JSON headers object, via
- * `ValueExpression.parse('file,json:<filename>', { useJson5: true })` — reusing the same
- * source×cast grammar a DataTable cell's `Value` column uses, rather than hand-rolling file
- * reading/parsing here. `filename` itself is a separate value the tester may have written a
- * token into (e.g. picking a fixture by date) — resolved via {@link Detokeniser.doAsync} here,
- * before `Utils.resolveTestDataPath` ever sees it, same as every other file-sourced value in
- * this package. The file's own content is still read verbatim (no token resolution on the
- * content itself) and JSON5-parsed for free — same "test fixture data, not a literal string
+ * `ValueExpression.parse('file,json:<filename>', { useJson5: true })` (plus the
+ * `detokenise` verb when `detokeniseContent` is true) — reusing the same source×cast
+ * grammar a DataTable cell's `Value` column uses, rather than hand-rolling file
+ * reading/parsing here. `filename` is passed through unresolved: `ValueExpression.parse`'s
+ * `file:` source always detokenises the path itself regardless of the `detokenise` verb —
+ * see that method's own doc comment — so detokenising it again here first would be
+ * redundant. `detokeniseContent` instead controls the *loaded file's content*, resolved via
+ * the `detokenise` verb after reading, before the `json:` cast — the step wording's own
+ * `detokenised` keyword (see this file's own class doc, "Detokenisation" section). The
+ * file's content is JSON5-parsed for free — same "test fixture data, not a literal string
  * going anywhere" reasoning as {@link resolveDataTableOverrideHeaders}'s own doc comment.
  * Shape-validated via {@link JsonUtils.assertPlainObject}.
  */
-async function resolveHeadersFromTestDataFile(filename: string): Promise<Record<string, unknown>> {
-  const resolvedFilename = await Detokeniser.doAsync(filename);
-  const fileHeaders = await ValueExpression.parse(`file,json:${resolvedFilename}`, { useJson5: true });
-  return JsonUtils.assertPlainObject(fileHeaders, `test data file [${resolvedFilename}]`);
+async function resolveHeadersFromTestDataFile(filename: string, detokeniseContent: boolean): Promise<Record<string, unknown>> {
+  const verbs = detokeniseContent ? 'file,detokenise,json' : 'file,json';
+  const fileHeaders = await ValueExpression.parse(`${verbs}:${filename}`, { useJson5: true });
+  return JsonUtils.assertPlainObject(fileHeaders, `test data file [${filename}]`);
 }
 
 /**
@@ -147,13 +170,9 @@ async function resolveHeadersFromTestDataFile(filename: string): Promise<Record<
  * `replaced` → `setHeaders()`, `merged` → `mergeHeaders()` — so a reader can map the
  * Gherkin wording straight onto the framework call with no translation layer in between.
  *
- * No token (`<%...%>`) resolution happens on header *values* anywhere in this file —
- * `API_AUTWrapper.request()` and `setHeaders`/`mergeHeaders` take whatever header value
- * reaches them exactly as given, so there is no per-step choice to word a pattern around; a
- * step reading "header data" never has its tokens resolved. A test-data-file *path* is
- * different: {@link resolveHeadersFromTestDataFile} resolves tokens in the filename itself
- * (via {@link Detokeniser.doAsync}) before using it to locate the file — the path is tester-
- * authored step text like any other, the file's own content is not.
+ * Token (`<%...%>`) resolution on header content is opt-in — see "## Detokenisation" below
+ * for the full `detokenised` keyword convention and the test-data-file path's own,
+ * unconditional detokenisation.
  *
  * A trailing `;` means "a DataTable follows" — same convention as `request.steps.ts`'s own
  * literal-body patterns (see that file's own doc comment for the full reasoning, not
@@ -243,6 +262,37 @@ async function resolveHeadersFromTestDataFile(filename: string): Promise<Record<
  * author's text was strict JSON specifically. See `ValueExpression.parse`'s own doc comment
  * for the full `useJson5` contract.
  *
+ * ## Detokenisation — opt-in via the `detokenised` keyword
+ *
+ * `<%...%>` tokens in header *content* resolve only when the step text asks for it, via an
+ * optional `detokenised` keyword placed immediately before the content it governs:
+ * - `request headers for AUT are '...'` — content not detokenised (default)
+ * - `request headers for AUT are detokenised '...'` — the quoted JSON is detokenised
+ *   before parsing
+ * - `request headers for AUT are using test data file [path]` — file content not
+ *   detokenised (default)
+ * - `request headers for AUT are using detokenised test data file [path]` — the file's
+ *   content is detokenised after loading, before JSON5-parsing
+ *
+ * Same keyword, same position, on every `[replaced|merged]` and `next API request headers`
+ * variant of these two patterns.
+ *
+ * Off by default: a header value that's deliberately testing how an AUT handles a literal
+ * `<%...%>`-shaped string must not have it silently resolved away underneath the test.
+ *
+ * The keyword governs only the quoted literal or the file's content — never a DataTable's
+ * own `Value` column, even on the trailing-`;` variants of these two patterns that combine
+ * a literal/file base with a DataTable override. DataTable-cell-level detokenisation is a
+ * separate, not-yet-implemented `ValueExpression` verb (see this ecosystem's own
+ * `utils/docs/design/valueexpression-detokenise-and-quote-escaping.md`) — unrelated to this
+ * keyword.
+ *
+ * A test-data file's *path* is detokenised unconditionally, regardless of this keyword —
+ * see {@link resolveHeadersFromTestDataFile}'s own doc comment for why.
+ *
+ * The two DataTable-only patterns below have no literal/file base at all, so there's
+ * nothing for `detokenised` to govern — the keyword doesn't appear in their wording.
+ *
  * ## "Next request only" one-shot equivalents
  *
  * `next API request headers are [replaced|merged] with/using ...` (brackets real, per the
@@ -299,23 +349,27 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    * Given request headers for AUT are [replaced] with '{"Authorization": "Bearer abc"}'
    * Given request headers for [MyApp] are [merged] with "{'X-Trace-Id': '123'}"
    * Given request headers for AUT are '{"Authorization": "Bearer abc"}'
+   * Given request headers for AUT are [replaced] with detokenised '{"Authorization": "<%setting|processEnvName: \"API_TOKEN\"%>"}'
    */
-  Given(/^request headers for (AUT|API|\[.*\]) are (?:\[(replaced|merged)\] with )?(?:'(.*)'|"(.*)")$/, async function (
+  Given(/^request headers for (AUT|API|\[.*\]) are (?:\[(replaced|merged)\] with )?(?:(detokenised) )?(?:'(.*)'|"(.*)")$/, async function (
       requestTarget: string,
       modeCapture: string | undefined,
+      detokeniseCapture: string | undefined,
       headerDataSingleQuoted: string | undefined,
       headerDataDoubleQuoted: string | undefined
     ) {
       const mode = resolveMode(modeCapture);
+      const shouldDetokenise = !Utils.isUndefined(detokeniseCapture);
       const headerData = headerDataSingleQuoted ?? headerDataDoubleQuoted as string;
-      Log.writeLine(LogLevels.TestInformation, `STEP request headers for ${requestTarget} are [${mode}] with [${headerData}]`);
+      Log.writeLine(LogLevels.TestInformation, `STEP request headers for ${requestTarget} are [${mode}] with ${shouldDetokenise ? 'detokenised ' : ''}[${headerData}]`);
 
       const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
 
-      const literalHeaders = JsonUtils.parseObjectLiteral(
-        headerData,
-        `[cucumber stepdefs] "request headers for ${requestTarget} are ${mode} with '...'" — header data`,
-        true
+      const literalHeaders = await resolveLiteralHeaders(
+        headerDataSingleQuoted,
+        headerDataDoubleQuoted,
+        shouldDetokenise,
+        `[cucumber stepdefs] "request headers for ${requestTarget} are ${mode} with '...'" — header data`
       );
 
       await applyHeaders(aut, mode, literalHeaders);
@@ -328,30 +382,34 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    * collision. The trailing `;` is the signal — to both Cucumber and the test author —
    * that a DataTable must follow; see this function's own doc comment for why this is a
    * separate registration rather than one shared pattern with an optional `dataTable`
-   * parameter.
+   * parameter. `detokenised` (see this function's own doc comment, "Detokenisation"
+   * section) governs the literal base only — never the DataTable's own `Value` column.
    *
    * @example
    * Given request headers for AUT are '{"Authorization": "Bearer abc"}';
    *   | Header Key | Value        |
    *   | X-Trace-Id | number:12345 |
    */
-  Given(/^request headers for (AUT|API|\[.*\]) are (?:\[(replaced|merged)\] with )?(?:'(.*)'|"(.*)");$/, async function (
+  Given(/^request headers for (AUT|API|\[.*\]) are (?:\[(replaced|merged)\] with )?(?:(detokenised) )?(?:'(.*)'|"(.*)");$/, async function (
       requestTarget: string,
       modeCapture: string | undefined,
+      detokeniseCapture: string | undefined,
       headerDataSingleQuoted: string | undefined,
       headerDataDoubleQuoted: string | undefined,
       dataTable: DataTable
     ) {
       const mode = resolveMode(modeCapture);
+      const shouldDetokenise = !Utils.isUndefined(detokeniseCapture);
       const headerData = headerDataSingleQuoted ?? headerDataDoubleQuoted as string;
-      Log.writeLine(LogLevels.TestInformation, `STEP request headers for ${requestTarget} are [${mode}] with [${headerData}] (+ DataTable)`);
+      Log.writeLine(LogLevels.TestInformation, `STEP request headers for ${requestTarget} are [${mode}] with ${shouldDetokenise ? 'detokenised ' : ''}[${headerData}] (+ DataTable)`);
 
       const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
 
-      const literalHeaders = JsonUtils.parseObjectLiteral(
-        headerData,
-        `[cucumber stepdefs] "request headers for ${requestTarget} are ${mode} with '...'" — header data`,
-        true
+      const literalHeaders = await resolveLiteralHeaders(
+        headerDataSingleQuoted,
+        headerDataDoubleQuoted,
+        shouldDetokenise,
+        `[cucumber stepdefs] "request headers for ${requestTarget} are ${mode} with '...'" — header data`
       );
 
       // DataTable always wins on key collision with the literal base — see
@@ -372,13 +430,15 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    * @example
    * Given request headers for AUT are [replaced] using test data file [headers/auth.json]
    * Given request headers for [MyApp] are [merged] using test data file [headers/trace.json]
+   * Given request headers for AUT are using detokenised test data file [headers/auth.json]
    */
-  Given(/^request headers for (AUT|API|\[.*\]) are (?:\[(replaced|merged)\] )?using test data file \[(.*)\]$/, async function (requestTarget: string, modeCapture: string | undefined, filename: string) {
+  Given(/^request headers for (AUT|API|\[.*\]) are (?:\[(replaced|merged)\] )?using (?:(detokenised) )?test data file \[(.*)\]$/, async function (requestTarget: string, modeCapture: string | undefined, detokeniseCapture: string | undefined, filename: string) {
       const mode = resolveMode(modeCapture);
-      Log.writeLine(LogLevels.TestInformation, `STEP request headers for ${requestTarget} are [${mode}] using test data file [${filename}]`);
+      const shouldDetokenise = !Utils.isUndefined(detokeniseCapture);
+      Log.writeLine(LogLevels.TestInformation, `STEP request headers for ${requestTarget} are [${mode}] using ${shouldDetokenise ? 'detokenised ' : ''}test data file [${filename}]`);
 
       const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
-      const fileHeaders = await resolveHeadersFromTestDataFile(filename);
+      const fileHeaders = await resolveHeadersFromTestDataFile(filename, shouldDetokenise);
 
       await applyHeaders(aut, mode, fileHeaders);
     }
@@ -390,19 +450,22 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    * always wins on collision. The trailing `;` is the signal — to both Cucumber and the
    * test author — that a DataTable must follow; see this function's own doc comment for
    * why this is a separate registration rather than one shared pattern with an optional
-   * `dataTable` parameter.
+   * `dataTable` parameter. `detokenised` (see this function's own doc comment,
+   * "Detokenisation" section) governs the file-sourced base's content only — never the
+   * DataTable's own `Value` column.
    *
    * @example
    * Given request headers for AUT are using test data file [headers/auth.json];
    *   | Header Key | Value          |
    *   | X-Trace-Id | 123            |
    */
-  Given(/^request headers for (AUT|API|\[.*\]) are (?:\[(replaced|merged)\] )?using test data file \[(.*)\];$/, async function (requestTarget: string, modeCapture: string | undefined, filename: string, dataTable: DataTable) {
+  Given(/^request headers for (AUT|API|\[.*\]) are (?:\[(replaced|merged)\] )?using (?:(detokenised) )?test data file \[(.*)\];$/, async function (requestTarget: string, modeCapture: string | undefined, detokeniseCapture: string | undefined, filename: string, dataTable: DataTable) {
       const mode = resolveMode(modeCapture);
-      Log.writeLine(LogLevels.TestInformation, `STEP request headers for ${requestTarget} are [${mode}] using test data file [${filename}] (+ DataTable)`);
+      const shouldDetokenise = !Utils.isUndefined(detokeniseCapture);
+      Log.writeLine(LogLevels.TestInformation, `STEP request headers for ${requestTarget} are [${mode}] using ${shouldDetokenise ? 'detokenised ' : ''}test data file [${filename}] (+ DataTable)`);
 
       const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
-      const fileHeaders = await resolveHeadersFromTestDataFile(filename);
+      const fileHeaders = await resolveHeadersFromTestDataFile(filename, shouldDetokenise);
 
       // DataTable always wins on key collision with the file-sourced base — see
       // docs/design/step-definition-structure.md.
@@ -415,7 +478,9 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
 
   /**
    * Sets (or merges onto) an AUT's session-level request headers built entirely from a
-   * DataTable (`Header Key` | `Value` columns) — no literal/file base at all. The trailing
+   * DataTable (`Header Key` | `Value` columns) — no literal/file base at all, so there's
+   * nothing for the `detokenised` keyword to govern; it doesn't appear in this pattern's
+   * wording (see this function's own doc comment, "Detokenisation" section). The trailing
    * `;` is mandatory here (not optional, unlike the two patterns above) — with no
    * literal/file base, a DataTable is the step's *only* source of data, so the pattern
    * itself requires it; omitting the table means this step's own text simply doesn't match
@@ -453,16 +518,19 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    * @example
    * When next API request headers are [replaced] with '{"Authorization": "bad-token"}'
    * When next API request headers are [merged] with "{'X-Debug': 'true'}"
+   * When next API request headers are [replaced] with detokenised '{"Authorization": "<%setting|processEnvName: \"BAD_TOKEN\"%>"}'
    */
-  When(/^next API request headers are (?:\[(replaced|merged)\] with )?(?:'(.*)'|"(.*)")$/, async function (modeCapture: string | undefined, headerDataSingleQuoted: string | undefined, headerDataDoubleQuoted: string | undefined) {
+  When(/^next API request headers are (?:\[(replaced|merged)\] with )?(?:(detokenised) )?(?:'(.*)'|"(.*)")$/, async function (modeCapture: string | undefined, detokeniseCapture: string | undefined, headerDataSingleQuoted: string | undefined, headerDataDoubleQuoted: string | undefined) {
       const mode = resolveMode(modeCapture);
+      const shouldDetokenise = !Utils.isUndefined(detokeniseCapture);
       const headerData = headerDataSingleQuoted ?? headerDataDoubleQuoted as string;
-      Log.writeLine(LogLevels.TestInformation, `STEP next API request headers are [${mode}] with [${headerData}]`);
+      Log.writeLine(LogLevels.TestInformation, `STEP next API request headers are [${mode}] with ${shouldDetokenise ? 'detokenised ' : ''}[${headerData}]`);
 
-      const literalHeaders = JsonUtils.parseObjectLiteral(
-        headerData,
-        `[cucumber stepdefs] "next API request headers are ${mode} with '...'" — header data`,
-        true
+      const literalHeaders = await resolveLiteralHeaders(
+        headerDataSingleQuoted,
+        headerDataDoubleQuoted,
+        shouldDetokenise,
+        `[cucumber stepdefs] "next API request headers are ${mode} with '...'" — header data`
       );
 
       applyNextRequestHeaders(mode, literalHeaders);
@@ -475,7 +543,8 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    * collision. The trailing `;` is the signal — to both Cucumber and the test author —
    * that a DataTable must follow; see this function's own doc comment for why this is a
    * separate registration rather than one shared pattern with an optional `dataTable`
-   * parameter.
+   * parameter. `detokenised` governs the literal base only — never the DataTable's own
+   * `Value` column (see this function's own doc comment, "Detokenisation" section).
    *
    * Unlike the session-level DataTable patterns above, the DataTable's own `Value` column
    * text is **not** resolved here — it's extracted raw (see
@@ -491,15 +560,17 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    *   | Header Key | Value |
    *   | X-Debug    | true  |
    */
-  When(/^next API request headers are (?:\[(replaced|merged)\] with )?(?:'(.*)'|"(.*)");$/, async function (modeCapture: string | undefined, headerDataSingleQuoted: string | undefined, headerDataDoubleQuoted: string | undefined, dataTable: DataTable) {
+  When(/^next API request headers are (?:\[(replaced|merged)\] with )?(?:(detokenised) )?(?:'(.*)'|"(.*)");$/, async function (modeCapture: string | undefined, detokeniseCapture: string | undefined, headerDataSingleQuoted: string | undefined, headerDataDoubleQuoted: string | undefined, dataTable: DataTable) {
       const mode = resolveMode(modeCapture);
+      const shouldDetokenise = !Utils.isUndefined(detokeniseCapture);
       const headerData = headerDataSingleQuoted ?? headerDataDoubleQuoted as string;
-      Log.writeLine(LogLevels.TestInformation, `STEP next API request headers are [${mode}] with [${headerData}] (+ DataTable)`);
+      Log.writeLine(LogLevels.TestInformation, `STEP next API request headers are [${mode}] with ${shouldDetokenise ? 'detokenised ' : ''}[${headerData}] (+ DataTable)`);
 
-      const literalHeaders = JsonUtils.parseObjectLiteral(
-        headerData,
-        `[cucumber stepdefs] "next API request headers are ${mode} with '...'" — header data`,
-        true
+      const literalHeaders = await resolveLiteralHeaders(
+        headerDataSingleQuoted,
+        headerDataDoubleQuoted,
+        shouldDetokenise,
+        `[cucumber stepdefs] "next API request headers are ${mode} with '...'" — header data`
       );
 
       const dataTableValueExpressions = await extractNextRequestDataTableHeaderExpressions(dataTable);
@@ -516,12 +587,14 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    *
    * @example
    * When next API request headers are [replaced] using test data file [headers/bad-auth.json]
+   * When next API request headers are using detokenised test data file [headers/bad-auth.json]
    */
-  When(/^next API request headers are (?:\[(replaced|merged)\] )?using test data file \[(.*)\]$/, async function (modeCapture: string | undefined, filename: string) {
+  When(/^next API request headers are (?:\[(replaced|merged)\] )?using (?:(detokenised) )?test data file \[(.*)\]$/, async function (modeCapture: string | undefined, detokeniseCapture: string | undefined, filename: string) {
       const mode = resolveMode(modeCapture);
-      Log.writeLine(LogLevels.TestInformation, `STEP next API request headers are [${mode}] using test data file [${filename}]`);
+      const shouldDetokenise = !Utils.isUndefined(detokeniseCapture);
+      Log.writeLine(LogLevels.TestInformation, `STEP next API request headers are [${mode}] using ${shouldDetokenise ? 'detokenised ' : ''}test data file [${filename}]`);
 
-      const fileHeaders = await resolveHeadersFromTestDataFile(filename);
+      const fileHeaders = await resolveHeadersFromTestDataFile(filename, shouldDetokenise);
       applyNextRequestHeaders(mode, fileHeaders);
     }
   );
@@ -532,7 +605,8 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    * always wins on collision. The trailing `;` is the signal — to both Cucumber and the
    * test author — that a DataTable must follow; see this function's own doc comment for
    * why this is a separate registration rather than one shared pattern with an optional
-   * `dataTable` parameter.
+   * `dataTable` parameter. `detokenised` governs the file-sourced base's content only —
+   * never the DataTable's own `Value` column.
    *
    * Same deferred-DataTable-resolution timing as the literal pattern above — see that
    * registration's own doc comment.
@@ -542,11 +616,12 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
    *   | Header Key | Value |
    *   | X-Debug    | true  |
    */
-  When(/^next API request headers are (?:\[(replaced|merged)\] )?using test data file \[(.*)\];$/, async function (modeCapture: string | undefined, filename: string, dataTable: DataTable) {
+  When(/^next API request headers are (?:\[(replaced|merged)\] )?using (?:(detokenised) )?test data file \[(.*)\];$/, async function (modeCapture: string | undefined, detokeniseCapture: string | undefined, filename: string, dataTable: DataTable) {
       const mode = resolveMode(modeCapture);
-      Log.writeLine(LogLevels.TestInformation, `STEP next API request headers are [${mode}] using test data file [${filename}] (+ DataTable)`);
+      const shouldDetokenise = !Utils.isUndefined(detokeniseCapture);
+      Log.writeLine(LogLevels.TestInformation, `STEP next API request headers are [${mode}] using ${shouldDetokenise ? 'detokenised ' : ''}test data file [${filename}] (+ DataTable)`);
 
-      const fileHeaders = await resolveHeadersFromTestDataFile(filename);
+      const fileHeaders = await resolveHeadersFromTestDataFile(filename, shouldDetokenise);
       const dataTableValueExpressions = await extractNextRequestDataTableHeaderExpressions(dataTable);
 
       applyNextRequestHeaders(mode, fileHeaders, dataTableValueExpressions);
@@ -555,13 +630,14 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
 
   /**
    * As the inline-literal one-shot override above, but built entirely from a DataTable
-   * (`Header Key` | `Value` columns) — no literal/file base at all. The trailing `;` is
-   * mandatory here (not optional, unlike the two patterns above) — with no literal/file
-   * base, a DataTable is the step's *only* source of data, so the pattern itself requires
-   * it; omitting the table means this step's own text simply doesn't match any
-   * registration at all (Cucumber's own "no step definition found"), rather than a runtime
-   * check inside the handler catching it after the fact — see this function's own doc
-   * comment for why.
+   * (`Header Key` | `Value` columns) — no literal/file base at all, so there's nothing for
+   * the `detokenised` keyword to govern; it doesn't appear in this pattern's wording. The
+   * trailing `;` is mandatory here (not optional, unlike the two patterns above) — with no
+   * literal/file base, a DataTable is the step's *only* source of data, so the pattern
+   * itself requires it; omitting the table means this step's own text simply doesn't match
+   * any registration at all (Cucumber's own "no step definition found"), rather than a
+   * runtime check inside the handler catching it after the fact — see this function's own
+   * doc comment for why.
    *
    * Same deferred-DataTable-resolution timing as the other one-shot DataTable overrides
    * above — see the literal-plus-DataTable registration's own doc comment for why.

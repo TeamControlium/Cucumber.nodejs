@@ -29,9 +29,10 @@ async function resolveDetokenisePathSetting(pathColumnName: 'JSON-Path' | 'XPath
     {
       processEnvName: isJsonPath ? 'CONTROLIUM_DETOKENISE_JSON_PATH_COLUMN' : 'CONTROLIUM_DETOKENISE_XPATH_COLUMN',
       npmPackageConfigName: isJsonPath ? 'detokeniseJsonPathColumn' : 'detokeniseXPathColumn',
-      profileParameterName: isJsonPath ? '$.detokeniseJsonPathColumn' : '$.detokeniseXPathColumn',
+      testRunnerParameterName: isJsonPath ? '$.detokeniseJsonPathColumn' : '$.detokeniseXPathColumn',
       defaultValue: 'true',
-    }
+    },
+    'perSuite'
   );
   if (rawFlag !== 'true' && rawFlag !== 'false') {
     throw new Error(
@@ -97,11 +98,12 @@ async function resolveModifications(
  */
 async function resolveLiteralRequestBody(
   bodyKind: 'json' | 'xml' | 'yaml' | 'text' | undefined,
-  literalBody: string,
+  literalBody: string | undefined,
   dataTable: DataTable | undefined,
   detokenise: boolean
 ): Promise<{ body: string; contentType: string | undefined }> {
-  Logger.writeLine(LogLevels.FrameworkDebug,`Body kind [${bodyKind??'<Undefined>'}]: ${StringUtils.truncateIfNeeded(StringUtils.cleanControlChars(literalBody),64)}`);
+  const loggableLiteralBody = Utils.isUndefined(literalBody) ? '<none — starting from nothing>' : StringUtils.truncateIfNeeded(StringUtils.cleanControlChars(literalBody), 64);
+  Logger.writeLine(LogLevels.FrameworkDebug, `Body kind [${bodyKind ?? '<Undefined>'}]: ${loggableLiteralBody}`);
   if ((bodyKind ?? 'text') === 'text') {
     if (!Utils.isUndefined(dataTable)) {
       throw new Error(
@@ -162,9 +164,9 @@ async function resolveFileRequestBody(
       const { value: rawFlag, source } = Settings.get<string>(LogLevels.FrameworkInformation, 'Error on detokenised bin file', {
         processEnvName: 'CONTROLIUM_ERROR_ON_DETOKENISED_BIN_FILE',
         npmPackageConfigName: 'errorOnDetokenisedBinFile',
-        profileParameterName: '$.errorOnDetokenisedBinFile',
+        testRunnerParameterName: '$.errorOnDetokenisedBinFile',
         defaultValue: 'false',
-      });
+      }, 'perSuite');
       if (rawFlag !== 'true' && rawFlag !== 'false') {
         throw new Error(
           `[cucumber stepdefs] ['Error on detokenised bin file'] setting (from ${source}) must be exactly 'true' or 'false' — received ${Utils.describeValue(rawFlag)}.`
@@ -274,15 +276,16 @@ async function resolveFileRequestBody(
  * `text`, `bin` has no DataTable story at all — opaque bytes have no structure to mutate — so
  * attaching one throws the same way attaching one to `body ...` already does.
  *
- * The DataTable-only body pattern (no literal/file base at all) is `[json] body` only, not
- * part of the three-way `json`/`xml`/`text` fork above — it reuses exactly the same
- * `JSON-Path`/`Value` DataTable mechanism the "[json] body '...'; + DataTable" pattern uses,
- * just applied against an empty `{}` base instead of a real literal (see that pattern's own
- * doc comment). `xml`/`text` have no equivalent: there's no established "build a whole XML
- * document from path-mutations against nothing" equivalent, and opaque `text` has no
- * structure for a DataTable to mutate at all. No `detokenised` wording exists on this
- * pattern either — there is no literal/file text to detokenise, only DataTable `Value`
- * cells, which (like every DataTable `Value` column in this package) are never detokenised.
+ * The DataTable-only body pattern (no literal/file base at all) is `[json]`/`[xml]` body
+ * only, not the full three-way `json`/`xml`/`text` fork above — it reuses exactly the same
+ * `JSON-Path`/`XPath` + `Value` DataTable mechanism the "`[json]`/`[xml]` body '...'; +
+ * DataTable" patterns use, just applied against an empty starting point instead of a real
+ * literal (see that registration's own doc comment for the full json-vs-xml "empty" story).
+ * `text` has no equivalent — opaque text has no structure for a DataTable to mutate at all,
+ * so there's no "build from nothing" to speak of; `yaml` has no established equivalent
+ * either, unlike `json`/`xml`. No `detokenised` wording exists on this pattern either — there
+ * is no literal/file text to detokenise, only DataTable `Value` cells, which (like every
+ * DataTable `Value` column in this package) are never detokenised.
  *
  * ## `detokenised` — body *content* is only ever resolved when the step's wording asks for it
  *
@@ -672,48 +675,65 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
   );
 
   /**
-   * Issues an HTTP request whose JSON body is built entirely from a DataTable
-   * (`JSON-Path`/`Value` columns) — no literal/file base at all. Reuses exactly the same
-   * mechanism as the "[json] body '...'; + DataTable" pattern above
-   * ({@link resolveModifications} / {@link APIUtils.resolveLiteralRequestBody}), just
-   * applied against an empty `{}` base instead of a real literal — so a tester uses the
-   * identical JSON-Path convention (nesting, array indices, casts) everywhere a JSON body
+   * Issues an HTTP request whose body is built entirely from a DataTable (`JSON-Path`/
+   * `Value` columns for `[json]`, `XPath`/`Value` for `[xml]`) — no literal/file base at
+   * all. Reuses exactly the same mechanism as the "`[json]`/`[xml]` body '...'; + DataTable"
+   * patterns above ({@link resolveModifications} / {@link APIUtils.resolveLiteralRequestBody}),
+   * just applied against an empty starting point instead of a real literal — so a tester
+   * uses the identical path convention (nesting, array indices, casts) everywhere a body
    * takes a DataTable, whether or not a literal base happens to be present, rather than a
    * second, flat-only convention that only applies when there's no literal base.
    *
-   * `json` only — not `xml`/`text`: {@link JsonUtils.updateJSONObject} happily creates
-   * missing intermediate objects/arrays along a path, so JSONPath mutations against an
-   * empty `{}` base can build an arbitrarily nested JSON document from nothing; there's no
-   * equivalent "create missing elements" behaviour for XML here, and opaque `text` has no
-   * structure for a DataTable to mutate at all. The trailing `;` is mandatory (not
-   * optional, unlike the literal/file-sourced patterns above) — with no literal/file base, a
-   * DataTable is this pattern's *only* possible source of data, so omitting it means the
-   * step's own text simply doesn't match any registration (Cucumber's own "no step
-   * definition found"), rather than a runtime check inside the handler catching it after
-   * the fact.
+   * `[<bodyKind>]` is bracketed and captured here — a real `json|xml` alternation, per
+   * this workspace's own `[...]`-for-code-words convention (see
+   * `~/repos/controlium/PRINCIPLES.md`'s "Gherkin step wording" principle) — not the bare,
+   * unbracketed `json` this pattern used to hardcode before `xml` existed as a second
+   * option. `yaml`/`text` have no equivalent: opaque `text` has no structure for a
+   * DataTable to mutate at all, and YAML has no established "build a whole document from
+   * path-mutations against nothing" convention the way `json`/`xml` now both do.
+   *
+   * `[json]` starts from `'{}'` — already an ordinary, valid empty JSON literal, nothing
+   * special needed. `[xml]` starts from `undefined` instead ({@link
+   * APIUtils.resolveLiteralRequestBody}'s own `literalBody` parameter) — XML has no
+   * equivalent empty-but-valid literal a test could type, since every well-formed document
+   * needs a real root element; `undefined` is `@controlium/utils`'s own way of saying
+   * "there is no document yet, let the first `XPath` row create the root" (see
+   * {@link XmlUtils.updateXMLDocument}'s own doc comment for the underlying mechanism).
+   * Either way, the trailing `;` is mandatory (not optional, unlike the literal/file-sourced
+   * patterns above) — with no literal/file base, a DataTable is this pattern's *only*
+   * possible source of data, so omitting it means the step's own text simply doesn't match
+   * any registration (Cucumber's own "no step definition found"), rather than a runtime
+   * check inside the handler catching it after the fact.
    *
    * @example
-   * When a 'POST' request to AUT path '/users', json body;
+   * When a 'POST' request to AUT path '/users', [json] body;
    *   | JSON-Path | Value     |
    *   | $.name    | Bob       |
    *   | $.age     | number:42 |
+   * When a 'POST' request to AUT path '/users', [xml] body;
+   *   | XPath    | Value |
+   *   | /user/id | 42    |
    */
-  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), json body;$/, async function (
+  When(/^a (?:'([^']*)'|"([^"]*)") request to (AUT|API|\[[^[\]]*\]) path (?:'([^'\s]*)'|"([^"\s]*)"), \[(json|xml)\] body;$/, async function (
     methodSingleQuoted: string | undefined,
     methodDoubleQuoted: string | undefined,
     requestTarget: string,
     pathSingleQuoted: string | undefined,
     pathDoubleQuoted: string | undefined,
+    bodyKind: 'json' | 'xml',
     dataTable: DataTable
   ) {
     const method = methodSingleQuoted ?? methodDoubleQuoted as string;
     const resourcePath = pathSingleQuoted ?? pathDoubleQuoted as string;
     Log.writeLine(
       LogLevels.TestInformation,
-      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], [json] body built entirely from DataTable`
+      `STEP: [${method}] request to ${requestTarget} path [${resourcePath}], [${bodyKind}] body built entirely from DataTable`
     );
     const aut = API_AUTWrapper.findAUTOrAPIByTargetText(requestTarget);
-    const { body, contentType } = await resolveLiteralRequestBody('json', '{}', dataTable, false);
+    // json starts from an already-valid empty literal ('{}'); xml has no equivalent, so it
+    // starts from undefined instead — see this registration's own doc comment for why.
+    const emptyBase = bodyKind === 'json' ? '{}' : undefined;
+    const { body, contentType } = await resolveLiteralRequestBody(bodyKind, emptyBase, dataTable, false);
     await aut.request(method, resourcePath, { body, contentType });
   }
   );

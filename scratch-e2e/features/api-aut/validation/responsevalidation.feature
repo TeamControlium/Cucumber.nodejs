@@ -51,7 +51,7 @@ Feature: Scratch example — response validation (status, body, headers)
   Scenario: header presence — positive and negative
     When a 'GET' request to AUT path '/status'
     Then Response from AUT has header named 'Content-Type'
-    Then Response from AUT does not have header named 'X-Does-Not-Exist'
+    And Response from AUT does not have header named 'X-Does-Not-Exist'
 
   Scenario: header value, with a compare type
     When a 'GET' request to AUT path '/status'

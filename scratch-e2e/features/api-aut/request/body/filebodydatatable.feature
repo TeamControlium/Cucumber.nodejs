@@ -33,7 +33,7 @@ Feature: Scratch example — test-data-file body requests with DataTable, every 
   Scenario Outline: file body + DataTable (<Logging Level>) — <bodyKind>
     Crosses logging level with representative json file-sourced body + DataTable
     override.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'POST' request to AUT path '/my-body', [<bodyKind>] file [<filename>];
       | JSON-Path | Value   |
       | $.a       | updated |
@@ -47,7 +47,7 @@ Feature: Scratch example — test-data-file body requests with DataTable, every 
   Scenario Outline: file body + DataTable (<Logging Level>) — <bodyKind>
     Crosses logging level with representative json file-sourced body + DataTable
     override.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'POST' request to AUT path '/my-body', [<bodyKind>] file [request-body/base.json];
       | JSON-Path | Value      |
       | $.a       | updated    |
@@ -74,7 +74,7 @@ Feature: Scratch example — test-data-file body requests with DataTable, every 
   Scenario Outline: file body + DataTable (<Logging Level>) — <bodyKind>
     Crosses logging level with representative json file-sourced body + DataTable
     override.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'POST' request to AUT path '/my-body', [<bodyKind>] file [request-body/base.xml];
       | XPath | Value      |
       | /a    | updated    |

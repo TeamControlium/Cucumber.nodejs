@@ -17,7 +17,7 @@ Feature: Scratch example — query-param requests, every structural combination
 
   Scenario: session-level query params, merged mode, combines onto what was already set
     Given request query params for AUT are '{"name": "blahblah"}'
-    Given request query params for AUT are [merged] with '{"page": 2}'
+    And request query params for AUT are [merged] with '{"page": 2}'
     When a 'GET' request to AUT path '/my-query'
 
   Scenario: session-level query params with a DataTable override — DataTable key wins on collision
@@ -53,8 +53,8 @@ Feature: Scratch example — query-param requests, every structural combination
   
   Scenario Outline: session-level query params (<Logging Level>)
     Excersize every logging level against a representative session-level query param.
-    Given Logging level is set to [<Logging Level>]
-    Given request query params for AUT are '{"name": "blahblah"}'
+    Given setting [Log Level] is '<Logging Level>'
+    And request query params for AUT are '{"name": "blahblah"}'
     When a 'GET' request to AUT path '/my-query'
     Examples:
       | Logging Level         |

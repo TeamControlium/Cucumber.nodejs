@@ -9,9 +9,9 @@ Feature: Scratch example — response headers contain subset (test data file), e
   resolves there.
 
   Reuses testdata/headers/base.json ({"Authorization": "Bearer file-token", "X-From-File":
-  "yes"}) on both sides of the round trip — set as request headers from the same file, then
-  checked back against that same file once /echo reflects them — so the fixture is the
-  single source of truth for what's expected, not duplicated inline.
+  "yes", "my-test": "testing"}) on both sides of the round trip — set as request headers
+  from the same file, then checked back against that same file once /echo reflects them —
+  so the fixture is the single source of truth for what's expected, not duplicated inline.
 
   Background: Scratch Target App is running
     Given Application [Scratch Target App] is running

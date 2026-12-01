@@ -267,28 +267,40 @@ describe('wireApiRequestStepDefinitions', () => {
     });
   });
 
-  describe('DataTable-only JSON body (pattern [6])', () => {
+  describe('DataTable-only JSON/XML body (pattern [6])', () => {
 
-    it('matches "json body;" with a trailing DataTable', () => {
+    it('matches "[json] body;" with a trailing DataTable, capturing the bracketed kind', () => {
       const { when } = registerAndCapture();
-      expect("a 'POST' request to AUT path '/users', json body;".match(when[6])?.slice(1))
-        .toEqual(['POST', undefined, 'AUT', '/users', undefined]);
+      expect("a 'POST' request to AUT path '/users', [json] body;".match(when[6])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'json']);
+    });
+
+    it('matches "[xml] body;" with a trailing DataTable, capturing the bracketed kind', () => {
+      const { when } = registerAndCapture();
+      expect("a 'POST' request to AUT path '/users', [xml] body;".match(when[6])?.slice(1))
+        .toEqual(['POST', undefined, 'AUT', '/users', undefined, 'xml']);
     });
 
     it('does not match without the trailing ";"', () => {
       const { when } = registerAndCapture();
-      expect("a 'POST' request to AUT path '/users', json body".match(when[6])).toBeNull();
+      expect("a 'POST' request to AUT path '/users', [json] body".match(when[6])).toBeNull();
     });
 
-    it('does not match "xml body;" or bare "body;" — json only', () => {
+    it('does not match the old unbracketed "json body;" form — the kind word must be bracketed', () => {
       const { when } = registerAndCapture();
+      expect("a 'POST' request to AUT path '/users', json body;".match(when[6])).toBeNull();
       expect("a 'POST' request to AUT path '/users', xml body;".match(when[6])).toBeNull();
+    });
+
+    it('does not match bare "body;" (no kind at all) or "[yaml] body;" — only json/xml have a DataTable-only form', () => {
+      const { when } = registerAndCapture();
       expect("a 'POST' request to AUT path '/users', body;".match(when[6])).toBeNull();
+      expect("a 'POST' request to AUT path '/users', [yaml] body;".match(when[6])).toBeNull();
     });
 
     it('does not match the literal-body pattern (no trailing quoted value)', () => {
       const { when } = registerAndCapture();
-      expect("a 'POST' request to AUT path '/users', json body;".match(when[1])).toBeNull();
+      expect("a 'POST' request to AUT path '/users', [json] body;".match(when[1])).toBeNull();
     });
   });
 
@@ -1096,20 +1108,20 @@ describe('wireApiRequestStepDefinitions', () => {
       });
     });
 
-    describe('DataTable-only JSON body (pattern [6]) — no literal/file base at all', () => {
+    describe('DataTable-only JSON/XML body (pattern [6]) — no literal/file base at all', () => {
 
-      it('builds the whole JSON body from the table — same JSON-Path/Value mechanism as pattern [2]/[5], applied against an empty {} base', async () => {
+      it('[json]: builds the whole body from the table — same JSON-Path/Value mechanism as pattern [2]/[5], applied against an empty {} base', async () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
         const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.name', 'Bob']]);
 
-        await when[6].handler('POST', undefined, 'AUT', '/users', undefined, dataTable);
+        await when[6].handler('POST', undefined, 'AUT', '/users', undefined, 'json', dataTable);
 
         expect(aut.lastTransaction.request.body).toBe('{"name":"Bob"}');
         expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/json');
       });
 
-      it('supports multiple rows, nested paths, and cast values (number:/boolean:/json:)', async () => {
+      it('[json]: supports multiple rows, nested paths, and cast values (number:/boolean:/json:)', async () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
         const dataTable = makeDataTable([
@@ -1120,7 +1132,7 @@ describe('wireApiRequestStepDefinitions', () => {
           ['$.address.city', 'London'],
         ]);
 
-        await when[6].handler('POST', undefined, 'AUT', '/users', undefined, dataTable);
+        await when[6].handler('POST', undefined, 'AUT', '/users', undefined, 'json', dataTable);
 
         expect(JSON.parse(aut.lastTransaction.request.body as string)).toEqual({
           name: 'Bob',
@@ -1128,6 +1140,31 @@ describe('wireApiRequestStepDefinitions', () => {
           active: true,
           address: { city: 'London' },
         });
+      });
+
+      it('[xml]: builds the whole body from the table, XPath/Value — the first row creates the root element from nothing', async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([['XPath', 'Value'], ['/user/name', 'Bob']]);
+
+        await when[6].handler('POST', undefined, 'AUT', '/users', undefined, 'xml', dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('<user><name>Bob</name></user>');
+        expect(aut.lastTransaction.request.headers['Content-Type']).toBe('application/xml');
+      });
+
+      it('[xml]: supports multiple rows cascading below the created root', async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+        const dataTable = makeDataTable([
+          ['XPath', 'Value'],
+          ['/user/name', 'Bob'],
+          ['/user/age', '42'],
+        ]);
+
+        await when[6].handler('POST', undefined, 'AUT', '/users', undefined, 'xml', dataTable);
+
+        expect(aut.lastTransaction.request.body).toBe('<user><name>Bob</name><age>42</age></user>');
       });
     });
   });
@@ -1146,7 +1183,7 @@ describe('wireApiRequestStepDefinitions', () => {
     }
 
     async function createStubAut(appName = 'AUT'): Promise<API_AUTWrapper> {
-      Settings.setContext({
+      Settings.setTestRunnerParameters({
         sourceName: 'TestProfile',
         parameters: { testAUTs: { [appName]: { resourcePathPreambles: { V1: '/api/v1', V2: '/api/v2' } } } },
       });
@@ -1161,7 +1198,7 @@ describe('wireApiRequestStepDefinitions', () => {
     }
 
     afterEach(async () => {
-      Settings.clearContext();
+      Settings.clearTestRunnerParameters();
       await API_AUTWrapper.closeAllAUTsAndAPIs();
     });
 

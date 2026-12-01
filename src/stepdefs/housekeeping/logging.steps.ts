@@ -1,6 +1,5 @@
 import type { When as CucumberWhen } from '@cucumber/cucumber';
-import { SettingsRegistry } from '@controlium/framework';
-import { Log, Logger, LogLevels } from '@controlium/utils';
+import { Log, Logger, LogLevels, Settings } from '@controlium/utils';
 
 /**
  * The slice of `@cucumber/cucumber` `wireLoggingStepDefinitions` needs.
@@ -10,23 +9,16 @@ export interface CucumberWhenAPI {
 }
 
 /**
- * Registers step definitions for dynamically changing the logging level mid-scenario —
- * runner-agnostic, AUT-agnostic housekeeping, not specific to API-based or Browser-based
- * AUTs (hence living under `housekeeping/`, not `api/`).
- *
- * `wireCucumberHooks` already resolves the logging level fresh at the start of every
- * scenario (env var → npm config → profile parameter → default, via
- * `SettingsRegistry.resolve('Log Level')`) — these two steps let a scenario override that for
- * its own remaining duration (e.g. "turn on debug logging right before the one step I'm
- * actually investigating") and discard the override back to whatever settings resolve to,
- * without needing a whole separate scenario or tag.
- *
- * No restriction to a fixed set of level names in the pattern itself (the legacy
- * framework's equivalent did restrict it, to 5 of `Logger.Levels`' 7 actual values,
- * excluding `Warning`/`NoOutput` for no apparent reason) — `Logger.loggingLevel`'s own
- * setter already validates the string and falls back safely (with a warning) on anything
- * unrecognised, so a second, narrower enum here would only risk drifting out of sync with
- * it.
+ * Registers the step that discards a mid-scenario logging-level override — runner-
+ * agnostic, AUT-agnostic housekeeping, not specific to API-based or Browser-based AUTs
+ * (hence living under `housekeeping/`, not `api/`). Setting the level in the first place
+ * is the generic `Given setting [...] is '...'` step (`housekeeping/settings.steps.ts`),
+ * not this file — that step forces any registered setting, Log Level included, via
+ * `Settings.testOverride`; this one is the inverse, specific to logging because
+ * `wireCucumberHooks` already resolves it fresh at the start of every scenario (env var →
+ * npm config → test runner parameter → default, via `Settings.get('Log Level')`), making
+ * "discard the override and go back to that chain" meaningful here in a way a truly
+ * generic "clear an override" step wouldn't add much over.
  *
  * @param cucumber - The `@cucumber/cucumber` module itself, same convention as
  *   `wireCucumberHooks`.
@@ -48,33 +40,22 @@ export function wireLoggingStepDefinitions(cucumber: CucumberWhenAPI): void {
   const { When } = cucumber;
 
   /**
-   * Overrides the logging level for the rest of the current scenario, via
-   * {@link Logger.loggingLevel}'s own setter — accepts any of `Logger.Levels`' 7 actual
-   * values (not a narrower fixed enum; see this file's own class doc for why), and falls
-   * back safely, with a warning, on anything unrecognised.
-   *
-   * @example
-   * When Logging level is set to [Framework Debug]
-   * When Logging level is set to [Test Debug]
-   */
-  When(/^Logging level is set to \[(.*)\]$/, function (level: string) {
-    Log.writeLine(LogLevels.TestInformation, `STEP Logging level is set to [${level}]`);
-    Logger.loggingLevel = level;
-    Log.writeLine(LogLevels.TestInformation, `Logging level set to '${Logger.loggingLevel}'`);
-  });
-
-  /**
-   * Discards any mid-scenario override from the step above, re-resolving the level fresh
-   * via `SettingsRegistry.resolve('Log Level')` — the same env var → npm config → profile
-   * parameter → default chain `wireCucumberHooks` already runs at the start of every
-   * scenario.
+   * Discards a 'Log Level' override — however it was set, including via the generic
+   * `Given setting [Log Level] is '...'` step — then re-resolves the level fresh via
+   * `Settings.get('Log Level')`, the same env var → npm config → test runner parameter →
+   * default chain `wireCucumberHooks` already runs at the start of every scenario.
+   * `Settings.clearTestOverride` must run first: an active override always wins over that
+   * chain, so simply re-resolving without clearing it first would just return the same
+   * overridden value again. `Settings` itself pushes the freshly-resolved value into
+   * `Logger.loggingLevel` as part of resolving it — see `@controlium/utils`'s `Settings`.
    *
    * @example
    * When Logging level is reset to settings
    */
   When(/^Logging level is reset to settings$/, function () {
     Log.writeLine(LogLevels.TestInformation, 'STEP Logging level is reset to settings');
-    Logger.loggingLevel = SettingsRegistry.resolve<string>('Log Level');
+    Settings.clearTestOverride('Log Level');
+    Settings.get<string>('Log Level');
     Log.writeLine(LogLevels.TestInformation, `Logging level set to '${Logger.loggingLevel}'`);
   });
 }

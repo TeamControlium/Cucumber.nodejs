@@ -34,7 +34,7 @@ Feature: Scratch example — no-body requests, every structural combination
     Excersize every logging level against a representative spread of the no-body request
     step, same method/target/path axes as the structural outline above, just crossed with
     logging level instead of exhaustively combined.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a <methodQuoted> request to <target> path <pathQuoted>
     Examples:
       | Logging Level         | methodQuoted | target               | pathQuoted |

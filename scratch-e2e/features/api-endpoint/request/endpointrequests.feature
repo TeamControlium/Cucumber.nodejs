@@ -44,7 +44,7 @@ Feature: Scratch example — requests to a non-AUT API (Postman Echo)
     Excersize every logging level against a representative no-body request to the real
     external API, same target axis as the structural outline above, just crossed with
     logging level instead of exhaustively combined.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'GET' request to <target> path <pathQuoted>
     Examples:
       | Logging Level         | target          | pathQuoted |

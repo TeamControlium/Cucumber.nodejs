@@ -1,7 +1,17 @@
 import { DataTable } from '@cucumber/cucumber';
 import { API_AUTWrapper } from '@controlium/framework';
+import { Detokeniser } from '@controlium/utils';
 
 import { wireApiHeaderStepDefinitions } from './headers.steps.js';
+
+// This package's own wireCucumberHooks sets Detokeniser.delimiter to ';' process-wide
+// ('|' collides with Cucumber's own DataTable column separator — see src/index.ts) — never
+// called here, so match that real convention explicitly, rather than leaving these tests
+// on the library's own unrelated '|' default. Matters directly: testdata/headers/
+// tokenised.json and tokenisedEscaped.json (shared with scratch-e2e/headerTokens.feature)
+// are ';'-delimited, same file read by both.
+beforeEach(() => { Detokeniser.delimiter = ';'; });
+afterEach(() => { Detokeniser.reset(); });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type StepHandler = (...args: any[]) => unknown;
@@ -14,13 +24,15 @@ type StepHandler = (...args: any[]) => unknown;
  *
  * Registration order (see headers.steps.ts's own doc comment for why each pattern exists,
  * and why the no-`;`/`;` pairs are two separate registrations rather than one with an
- * optional `dataTable` parameter):
+ * optional `dataTable` parameter). Every pattern except the DataTable-only ones carries an
+ * extra `detokenised`-keyword capture group, immediately after the mode capture and before
+ * the content capture(s) — undefined unless the step text includes the keyword:
  *   given[0] literal JSON, no DataTable       given[1] literal JSON, mandatory DataTable
  *   given[2] file-sourced, no DataTable       given[3] file-sourced, mandatory DataTable
- *   given[4] DataTable-only (mandatory `;`)
+ *   given[4] DataTable-only (mandatory `;`) — no detokenised capture, no literal/file base
  *   when[0]  literal JSON, no DataTable       when[1]  literal JSON, mandatory DataTable
  *   when[2]  file-sourced, no DataTable       when[3]  file-sourced, mandatory DataTable
- *   when[4]  DataTable-only (mandatory `;`)
+ *   when[4]  DataTable-only (mandatory `;`) — no detokenised capture, no literal/file base
  */
 function registerAndCapture() {
   const given: RegExp[] = [];
@@ -56,25 +68,25 @@ describe('wireApiHeaderStepDefinitions', () => {
     it('literal JSON, no DataTable (given[0]) — matches with the verb, capturing target/mode/content', () => {
       const { given } = registerAndCapture();
       const match = "request headers for AUT are [replaced] with '{\"a\":1}'".match(given[0]);
-      expect(match?.slice(1)).toEqual(['AUT', 'replaced', '{"a":1}', undefined]);
+      expect(match?.slice(1)).toEqual(['AUT', 'replaced', undefined, '{"a":1}', undefined]);
     });
 
     it('literal JSON, no DataTable (given[0]) — matches with the verb omitted, mode comes back undefined', () => {
       const { given } = registerAndCapture();
       const match = 'request headers for AUT are \'{"a":1}\''.match(given[0]);
-      expect(match?.slice(1)).toEqual(['AUT', undefined, '{"a":1}', undefined]);
+      expect(match?.slice(1)).toEqual(['AUT', undefined, undefined, '{"a":1}', undefined]);
     });
 
     it('literal JSON, no DataTable (given[0]) — double-quote delimiter, with an embedded single quote left untouched', () => {
       const { given } = registerAndCapture();
       const match = `request headers for AUT are [merged] with "{'name': 'O'}"`.match(given[0]);
-      expect(match?.slice(1)).toEqual(['AUT', 'merged', undefined, "{'name': 'O'}"]);
+      expect(match?.slice(1)).toEqual(['AUT', 'merged', undefined, undefined, "{'name': 'O'}"]);
     });
 
     it('literal JSON, no DataTable (given[0]) — single-quote delimiter, with an embedded double-quoted string (apostrophe-safe)', () => {
       const { given } = registerAndCapture();
       const match = `request headers for AUT are [replaced] with '{"name": "O'Brien"}'`.match(given[0]);
-      expect(match?.slice(1)).toEqual(['AUT', 'replaced', `{"name": "O'Brien"}`, undefined]);
+      expect(match?.slice(1)).toEqual(['AUT', 'replaced', undefined, `{"name": "O'Brien"}`, undefined]);
     });
 
     it('literal JSON, no DataTable (given[0]) — named AUT target in square brackets', () => {
@@ -88,25 +100,39 @@ describe('wireApiHeaderStepDefinitions', () => {
       expect("request headers for AUT are [replaced] with '{}';".match(given[0])).toBeNull();
     });
 
+    it('literal JSON, no DataTable (given[0]) — "detokenised" keyword, with and without the mode verb', () => {
+      const { given } = registerAndCapture();
+      expect("request headers for AUT are detokenised '{\"a\":1}'".match(given[0])?.slice(1))
+        .toEqual(['AUT', undefined, 'detokenised', '{"a":1}', undefined]);
+      expect("request headers for AUT are [merged] with detokenised '{\"a\":1}'".match(given[0])?.slice(1))
+        .toEqual(['AUT', 'merged', 'detokenised', '{"a":1}', undefined]);
+    });
+
     it('literal JSON, mandatory DataTable (given[1]) — requires the trailing `;`', () => {
       const { given } = registerAndCapture();
       const match = "request headers for AUT are [replaced] with '{\"a\":1}';".match(given[1]);
-      expect(match?.slice(1)).toEqual(['AUT', 'replaced', '{"a":1}', undefined]);
+      expect(match?.slice(1)).toEqual(['AUT', 'replaced', undefined, '{"a":1}', undefined]);
       expect("request headers for AUT are [replaced] with '{\"a\":1}'".match(given[1])).toBeNull();
+    });
+
+    it('literal JSON, mandatory DataTable (given[1]) — "detokenised" keyword before the quoted literal', () => {
+      const { given } = registerAndCapture();
+      const match = "request headers for AUT are [replaced] with detokenised '{\"a\":1}';".match(given[1]);
+      expect(match?.slice(1)).toEqual(['AUT', 'replaced', 'detokenised', '{"a":1}', undefined]);
     });
 
     it('file-sourced, no DataTable (given[2]) — matches with the verb, and with it omitted', () => {
       const { given } = registerAndCapture();
       expect('request headers for AUT are using test data file [auth/base.json]'.match(given[2])?.slice(1))
-        .toEqual(['AUT', undefined, 'auth/base.json']);
+        .toEqual(['AUT', undefined, undefined, 'auth/base.json']);
       expect('request headers for AUT are [merged] using test data file [auth/base.json]'.match(given[2])?.slice(1))
-        .toEqual(['AUT', 'merged', 'auth/base.json']);
+        .toEqual(['AUT', 'merged', undefined, 'auth/base.json']);
     });
 
     it('file-sourced, no DataTable (given[2]) — a path containing its own square brackets is still captured whole', () => {
       const { given } = registerAndCapture();
       const match = 'request headers for AUT are using test data file [a/[weird]/b.json]'.match(given[2]);
-      expect(match?.[3]).toBe('a/[weird]/b.json');
+      expect(match?.[4]).toBe('a/[weird]/b.json');
     });
 
     it('file-sourced, no DataTable (given[2]) — does NOT match when a trailing `;` is present (that is given[3]\'s pattern)', () => {
@@ -114,11 +140,23 @@ describe('wireApiHeaderStepDefinitions', () => {
       expect('request headers for AUT are using test data file [auth/base.json];'.match(given[2])).toBeNull();
     });
 
+    it('file-sourced, no DataTable (given[2]) — "detokenised" keyword between "using" and "test data file"', () => {
+      const { given } = registerAndCapture();
+      const match = 'request headers for AUT are using detokenised test data file [auth/base.json]'.match(given[2]);
+      expect(match?.slice(1)).toEqual(['AUT', undefined, 'detokenised', 'auth/base.json']);
+    });
+
     it('file-sourced, mandatory DataTable (given[3]) — requires the trailing `;`', () => {
       const { given } = registerAndCapture();
       const match = 'request headers for AUT are using test data file [auth/base.json];'.match(given[3]);
-      expect(match?.slice(1)).toEqual(['AUT', undefined, 'auth/base.json']);
+      expect(match?.slice(1)).toEqual(['AUT', undefined, undefined, 'auth/base.json']);
       expect('request headers for AUT are using test data file [auth/base.json]'.match(given[3])).toBeNull();
+    });
+
+    it('file-sourced, mandatory DataTable (given[3]) — "detokenised" keyword between "using" and "test data file"', () => {
+      const { given } = registerAndCapture();
+      const match = 'request headers for AUT are using detokenised test data file [auth/base.json];'.match(given[3]);
+      expect(match?.slice(1)).toEqual(['AUT', undefined, 'detokenised', 'auth/base.json']);
     });
 
     it('DataTable-only (given[4]) — requires the trailing `;`, bare and with the verb', () => {
@@ -140,15 +178,15 @@ describe('wireApiHeaderStepDefinitions', () => {
     it('literal JSON, no DataTable (when[0]) — no AUT target captured at all, mode optional', () => {
       const { when } = registerAndCapture();
       expect("next API request headers are [replaced] with '{\"a\":1}'".match(when[0])?.slice(1))
-        .toEqual(['replaced', '{"a":1}', undefined]);
+        .toEqual(['replaced', undefined, '{"a":1}', undefined]);
       expect('next API request headers are \'{"a":1}\''.match(when[0])?.slice(1))
-        .toEqual([undefined, '{"a":1}', undefined]);
+        .toEqual([undefined, undefined, '{"a":1}', undefined]);
     });
 
     it('literal JSON, no DataTable (when[0]) — tolerates its own commas/colons inside the quoted value', () => {
       const { when } = registerAndCapture();
       const match = 'next API request headers are [replaced] with \'{"x":"y,z:w"}\''.match(when[0]);
-      expect(match?.[2]).toBe('{"x":"y,z:w"}');
+      expect(match?.[3]).toBe('{"x":"y,z:w"}');
     });
 
     it('literal JSON, no DataTable (when[0]) — does NOT match when a trailing `;` is present (that is when[1]\'s pattern)', () => {
@@ -156,25 +194,39 @@ describe('wireApiHeaderStepDefinitions', () => {
       expect("next API request headers are [replaced] with '{}';".match(when[0])).toBeNull();
     });
 
+    it('literal JSON, no DataTable (when[0]) — "detokenised" keyword, with and without the mode verb', () => {
+      const { when } = registerAndCapture();
+      expect("next API request headers are detokenised '{\"a\":1}'".match(when[0])?.slice(1))
+        .toEqual([undefined, 'detokenised', '{"a":1}', undefined]);
+      expect("next API request headers are [replaced] with detokenised '{\"a\":1}'".match(when[0])?.slice(1))
+        .toEqual(['replaced', 'detokenised', '{"a":1}', undefined]);
+    });
+
     it('literal JSON, mandatory DataTable (when[1]) — requires the trailing `;`', () => {
       const { when } = registerAndCapture();
       const match = "next API request headers are [replaced] with '{\"a\":1}';".match(when[1]);
-      expect(match?.slice(1)).toEqual(['replaced', '{"a":1}', undefined]);
+      expect(match?.slice(1)).toEqual(['replaced', undefined, '{"a":1}', undefined]);
       expect("next API request headers are [replaced] with '{\"a\":1}'".match(when[1])).toBeNull();
     });
 
     it('file-sourced, no DataTable (when[2]) — mode optional', () => {
       const { when } = registerAndCapture();
       expect('next API request headers are using test data file [a.json]'.match(when[2])?.slice(1))
-        .toEqual([undefined, 'a.json']);
+        .toEqual([undefined, undefined, 'a.json']);
       expect('next API request headers are [merged] using test data file [a.json]'.match(when[2])?.slice(1))
-        .toEqual(['merged', 'a.json']);
+        .toEqual(['merged', undefined, 'a.json']);
+    });
+
+    it('file-sourced, no DataTable (when[2]) — "detokenised" keyword between "using" and "test data file"', () => {
+      const { when } = registerAndCapture();
+      const match = 'next API request headers are using detokenised test data file [a.json]'.match(when[2]);
+      expect(match?.slice(1)).toEqual([undefined, 'detokenised', 'a.json']);
     });
 
     it('file-sourced, mandatory DataTable (when[3]) — requires the trailing `;`', () => {
       const { when } = registerAndCapture();
       const match = 'next API request headers are using test data file [a.json];'.match(when[3]);
-      expect(match?.slice(1)).toEqual([undefined, 'a.json']);
+      expect(match?.slice(1)).toEqual([undefined, undefined, 'a.json']);
       expect('next API request headers are using test data file [a.json]'.match(when[3])).toBeNull();
     });
 
@@ -239,7 +291,7 @@ describe('wireApiHeaderStepDefinitions', () => {
         const aut = await createStubAut();
         const { given } = registerAndCaptureHandlers();
 
-        await given[0].handler('AUT', undefined, '{"Authorization":"Bearer abc"}', undefined);
+        await given[0].handler('AUT', undefined, undefined, '{"Authorization":"Bearer abc"}', undefined);
 
         expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer abc' });
       });
@@ -249,7 +301,7 @@ describe('wireApiHeaderStepDefinitions', () => {
         await aut.setHeaders({ 'x-existing': 'yes' });
         const { given } = registerAndCaptureHandlers();
 
-        await given[0].handler('AUT', 'merged', '{"Authorization":"Bearer abc"}', undefined);
+        await given[0].handler('AUT', 'merged', undefined, '{"Authorization":"Bearer abc"}', undefined);
 
         expect(aut.getHeaders()).toEqual({ 'x-existing': 'yes', Authorization: 'Bearer abc' });
       });
@@ -259,7 +311,7 @@ describe('wireApiHeaderStepDefinitions', () => {
         await aut.setHeaders({ 'x-should-be-gone': 'yes' });
         const { given } = registerAndCaptureHandlers();
 
-        await given[0].handler('AUT', 'replaced', '{"Authorization":"Bearer abc"}', undefined);
+        await given[0].handler('AUT', 'replaced', undefined, '{"Authorization":"Bearer abc"}', undefined);
 
         expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer abc' });
       });
@@ -269,7 +321,7 @@ describe('wireApiHeaderStepDefinitions', () => {
         const autB = await createStubAut('AppB');
         const { given } = registerAndCaptureHandlers();
 
-        await given[0].handler('[AppB]', undefined, '{"Authorization":"for-B"}', undefined);
+        await given[0].handler('[AppB]', undefined, undefined, '{"Authorization":"for-B"}', undefined);
 
         expect(autB.getHeaders()).toEqual({ Authorization: 'for-B' });
         expect(autA.getHeaders()).toEqual({});
@@ -279,23 +331,41 @@ describe('wireApiHeaderStepDefinitions', () => {
         await createStubAut();
         const { given } = registerAndCaptureHandlers();
 
-        await expect(given[0].handler('AUT', undefined, '{not valid', undefined)).rejects.toThrow(/not valid JSON/);
+        await expect(given[0].handler('AUT', undefined, undefined, '{not valid', undefined)).rejects.toThrow(/not valid JSON/);
       });
 
       it('rejects header data that is valid JSON but not an object', async () => {
         await createStubAut();
         const { given } = registerAndCaptureHandlers();
 
-        await expect(given[0].handler('AUT', undefined, '[1,2,3]', undefined)).rejects.toThrow(/must be a JSON object/);
+        await expect(given[0].handler('AUT', undefined, undefined, '[1,2,3]', undefined)).rejects.toThrow(/must be a JSON object/);
       });
 
       it('accepts JSON5 — unquoted keys, single-quoted strings, trailing commas (this is test fixture data, never forwarded as a literal string)', async () => {
         const aut = await createStubAut();
         const { given } = registerAndCaptureHandlers();
 
-        await given[0].handler('AUT', undefined, "{Authorization: 'Bearer abc',}", undefined);
+        await given[0].handler('AUT', undefined, undefined, "{Authorization: 'Bearer abc',}", undefined);
 
         expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer abc' });
+      });
+
+      it('"detokenised" omitted — a <%...%>-shaped value is left completely untouched', async () => {
+        const aut = await createStubAut();
+        const { given } = registerAndCaptureHandlers();
+
+        await given[0].handler('AUT', undefined, undefined, '{"Authorization":"Bearer <%base64;encode;A%>"}', undefined);
+
+        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer <%base64;encode;A%>' });
+      });
+
+      it('"detokenised" present — tokens in the quoted literal are resolved before JSON parsing', async () => {
+        const aut = await createStubAut();
+        const { given } = registerAndCaptureHandlers();
+
+        await given[0].handler('AUT', undefined, 'detokenised', '{"Authorization":"Bearer <%base64;encode;A%>"}', undefined);
+
+        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer QQ==' });
       });
     });
 
@@ -311,7 +381,7 @@ describe('wireApiHeaderStepDefinitions', () => {
           ['X-New', 'added'],
         ]);
 
-        await given[1].handler('AUT', undefined, '{"Authorization":"Bearer original","X-Kept":"yes"}', undefined, dataTable);
+        await given[1].handler('AUT', undefined, undefined, '{"Authorization":"Bearer original","X-Kept":"yes"}', undefined, dataTable);
 
         expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer overridden', 'X-Kept': 'yes', 'X-New': 'added' });
       });
@@ -324,7 +394,7 @@ describe('wireApiHeaderStepDefinitions', () => {
           ['X-Count', 'number:42'],
         ]);
 
-        await given[1].handler('AUT', undefined, '{}', undefined, dataTable);
+        await given[1].handler('AUT', undefined, undefined, '{}', undefined, dataTable);
 
         expect(aut.getHeaders()['X-Count']).toBe(42);
       });
@@ -337,7 +407,7 @@ describe('wireApiHeaderStepDefinitions', () => {
           ['X-Bad', 'json:{"a":1}'],
         ]);
 
-        await expect(given[1].handler('AUT', undefined, '{}', undefined, dataTable)).rejects.toThrow(/non-primitive value/);
+        await expect(given[1].handler('AUT', undefined, undefined, '{}', undefined, dataTable)).rejects.toThrow(/non-primitive value/);
       });
 
       it('accepts a multi-value header (e.g. Set-Cookie) via a json: array cast, sent as-is', async () => {
@@ -348,7 +418,7 @@ describe('wireApiHeaderStepDefinitions', () => {
           ['Set-Cookie', 'json:["a=1","b=2"]'],
         ]);
 
-        await given[1].handler('AUT', undefined, '{}', undefined, dataTable);
+        await given[1].handler('AUT', undefined, undefined, '{}', undefined, dataTable);
 
         expect(aut.getHeaders()['Set-Cookie']).toEqual(['a=1', 'b=2']);
       });
@@ -361,7 +431,7 @@ describe('wireApiHeaderStepDefinitions', () => {
           ['X-Trace', "json:'hello'"],
         ]);
 
-        await given[1].handler('AUT', undefined, '{}', undefined, dataTable);
+        await given[1].handler('AUT', undefined, undefined, '{}', undefined, dataTable);
 
         expect(aut.getHeaders()).toEqual({ 'X-Trace': 'hello' });
       });
@@ -375,24 +445,38 @@ describe('wireApiHeaderStepDefinitions', () => {
         ]);
         const aut = API_AUTWrapper.getApplication();
 
-        await given[1].handler('AUT', undefined, '{"X-Remove-Me":"present","X-Kept":"yes"}', undefined, dataTable);
+        await given[1].handler('AUT', undefined, undefined, '{"X-Remove-Me":"present","X-Kept":"yes"}', undefined, dataTable);
 
         expect(aut.getHeaders()).toEqual({ 'X-Kept': 'yes' });
+      });
+
+      it('"detokenised" governs the literal base only — a DataTable cell\'s own <%...%>-shaped text stays untouched', async () => {
+        const aut = await createStubAut();
+        const { given } = registerAndCaptureHandlers();
+        const dataTable = new DataTable([
+          ['Header Key', 'Value'],
+          ['X-Table', '<%base64;encode;A%>'],
+        ]);
+
+        await given[1].handler('AUT', undefined, 'detokenised', '{"Authorization":"Bearer <%base64;encode;A%>"}', undefined, dataTable);
+
+        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer QQ==', 'X-Table': '<%base64;encode;A%>' });
       });
     });
 
     // ─── pattern [2]: file-sourced, no DataTable ───────────────────────────────────────
     //
-    // testdata/headers/base.json: { "Authorization": "Bearer file-token", "X-From-File": "yes" }
+    // testdata/headers/base.json: { "Authorization": "Bearer file-token", "X-From-File": "yes", "my-test": "testing" }
+    // testdata/headers/tokenised.json: { "Authorization": "Bearer <%base64;encode;A%>" }
     describe('file-sourced, no DataTable (pattern [2])', () => {
 
       it('mode omitted — loads headers straight from the test data file', async () => {
         const aut = await createStubAut();
         const { given } = registerAndCaptureHandlers();
 
-        await given[2].handler('AUT', undefined, 'headers/base.json');
+        await given[2].handler('AUT', undefined, undefined, 'headers/base.json');
 
-        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer file-token', 'X-From-File': 'yes' });
+        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer file-token', 'X-From-File': 'yes', 'my-test': 'testing' });
       });
 
       it('explicit "merged" — combines file headers onto whatever session headers already existed', async () => {
@@ -400,16 +484,34 @@ describe('wireApiHeaderStepDefinitions', () => {
         await aut.setHeaders({ 'x-existing': 'yes' });
         const { given } = registerAndCaptureHandlers();
 
-        await given[2].handler('AUT', 'merged', 'headers/base.json');
+        await given[2].handler('AUT', 'merged', undefined, 'headers/base.json');
 
-        expect(aut.getHeaders()).toEqual({ 'x-existing': 'yes', Authorization: 'Bearer file-token', 'X-From-File': 'yes' });
+        expect(aut.getHeaders()).toEqual({ 'x-existing': 'yes', Authorization: 'Bearer file-token', 'X-From-File': 'yes', 'my-test': 'testing' });
       });
 
       it('rejects a test data file whose contents are not a JSON object', async () => {
         await createStubAut();
         const { given } = registerAndCaptureHandlers();
 
-        await expect(given[2].handler('AUT', undefined, 'headers/not-an-object.json')).rejects.toThrow(/must be a JSON object/);
+        await expect(given[2].handler('AUT', undefined, undefined, 'headers/not-an-object.json')).rejects.toThrow(/must be a JSON object/);
+      });
+
+      it('"detokenised" omitted — a <%...%>-shaped value in the file is left completely untouched', async () => {
+        const aut = await createStubAut();
+        const { given } = registerAndCaptureHandlers();
+
+        await given[2].handler('AUT', undefined, undefined, 'headers/tokenised.json');
+
+        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer <%base64;encode;A%>' });
+      });
+
+      it('"detokenised" present — tokens in the file\'s content are resolved after loading, before JSON parsing', async () => {
+        const aut = await createStubAut();
+        const { given } = registerAndCaptureHandlers();
+
+        await given[2].handler('AUT', undefined, 'detokenised', 'headers/tokenised.json');
+
+        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer QQ==' });
       });
     });
 
@@ -424,9 +526,22 @@ describe('wireApiHeaderStepDefinitions', () => {
           ['X-From-File', 'overridden'],
         ]);
 
-        await given[3].handler('AUT', undefined, 'headers/base.json', dataTable);
+        await given[3].handler('AUT', undefined, undefined, 'headers/base.json', dataTable);
 
-        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer file-token', 'X-From-File': 'overridden' });
+        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer file-token', 'X-From-File': 'overridden', 'my-test': 'testing' });
+      });
+
+      it('"detokenised" resolves tokens in the file\'s content, with a DataTable override still applied on top', async () => {
+        const aut = await createStubAut();
+        const { given } = registerAndCaptureHandlers();
+        const dataTable = new DataTable([
+          ['Header Key', 'Value'],
+          ['X-Extra', 'added'],
+        ]);
+
+        await given[3].handler('AUT', undefined, 'detokenised', 'headers/tokenised.json', dataTable);
+
+        expect(aut.getHeaders()).toEqual({ Authorization: 'Bearer QQ==', 'X-Extra': 'added' });
       });
     });
 
@@ -503,7 +618,7 @@ describe('wireApiHeaderStepDefinitions', () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
 
-        await when[0].handler(undefined, '{"Authorization":"Bearer one-shot"}', undefined);
+        await when[0].handler(undefined, undefined, '{"Authorization":"Bearer one-shot"}', undefined);
         await aut.request('GET', '/anything');
 
         expect(aut.lastTransaction.request.headers).toEqual({ Authorization: 'Bearer one-shot' });
@@ -518,7 +633,7 @@ describe('wireApiHeaderStepDefinitions', () => {
         await aut.setHeaders({ 'x-session': 'yes' });
         const { when } = registerAndCaptureHandlers();
 
-        await when[0].handler('merged', '{"Authorization":"Bearer one-shot"}', undefined);
+        await when[0].handler('merged', undefined, '{"Authorization":"Bearer one-shot"}', undefined);
         await aut.request('GET', '/anything');
 
         expect(aut.lastTransaction.request.headers).toEqual({ 'x-session': 'yes', Authorization: 'Bearer one-shot' });
@@ -527,7 +642,17 @@ describe('wireApiHeaderStepDefinitions', () => {
       it('rejects header data that is not valid JSON', async () => {
         const { when } = registerAndCaptureHandlers();
 
-        await expect(when[0].handler(undefined, '{not valid', undefined)).rejects.toThrow(/not valid JSON/);
+        await expect(when[0].handler(undefined, undefined, '{not valid', undefined)).rejects.toThrow(/not valid JSON/);
+      });
+
+      it('"detokenised" present — tokens in the quoted literal are resolved before staging', async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+
+        await when[0].handler(undefined, 'detokenised', '{"Authorization":"Bearer <%base64;encode;A%>"}', undefined);
+        await aut.request('GET', '/anything');
+
+        expect(aut.lastTransaction.request.headers).toEqual({ Authorization: 'Bearer QQ==' });
       });
     });
 
@@ -541,27 +666,32 @@ describe('wireApiHeaderStepDefinitions', () => {
           ['Authorization', 'Bearer overridden'],
         ]);
 
-        await when[1].handler(undefined, '{"Authorization":"Bearer original"}', undefined, dataTable);
+        await when[1].handler(undefined, undefined, '{"Authorization":"Bearer original"}', undefined, dataTable);
         await aut.request('GET', '/anything');
 
         expect(aut.lastTransaction.request.headers).toEqual({ Authorization: 'Bearer overridden' });
       });
 
-      it('rejects a resolved header value that is a non-primitive', async () => {
+      it('a cast-verb-shaped DataTable value (e.g. json:) is sent as literal text, never parsed', async () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
         const dataTable = new DataTable([
           ['Header Key', 'Value'],
-          ['X-Bad', 'json:{"a":1}'],
+          ['X-Not-Cast', 'json:{"a":1}'],
         ]);
 
-        // The DataTable's own Value column is deliberately resolved lazily — only when
-        // API_AUTWrapper.request() actually consumes this one-shot override, same as the
-        // literal portion (see the step definition's own doc comment) — so staging alone
-        // can never reject for a bad DataTable-sourced value; only a subsequent request()
-        // call triggers the resolve-and-validate that catches it.
-        await when[1].handler(undefined, '{}', undefined, dataTable);
-        await expect(aut.request('GET', '/anything')).rejects.toThrow(/non-primitive value/);
+        // The DataTable's own Value column is resolved lazily — only when
+        // API_AUTWrapper.request() actually consumes this one-shot override (see the step
+        // definition's own doc comment) — via @controlium/framework's
+        // resolveStagedDataTableExpressions, which deliberately disables cast verbs
+        // (allowCastVerbs: false): a header value only ever ends up as text on the wire
+        // regardless, so number:/boolean:/json: would either buy nothing or produce a
+        // shape (an object/array) with no valid wire representation at all. So 'json:'
+        // here is never read as a cast attempt — it stays the literal string.
+        await when[1].handler(undefined, undefined, '{}', undefined, dataTable);
+        await aut.request('GET', '/anything');
+
+        expect(aut.lastTransaction.request.headers).toEqual({ 'X-Not-Cast': 'json:{"a":1}' });
       });
     });
 
@@ -571,10 +701,20 @@ describe('wireApiHeaderStepDefinitions', () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
 
-        await when[2].handler(undefined, 'headers/base.json');
+        await when[2].handler(undefined, undefined, 'headers/base.json');
         await aut.request('GET', '/anything');
 
-        expect(aut.lastTransaction.request.headers).toEqual({ Authorization: 'Bearer file-token', 'X-From-File': 'yes' });
+        expect(aut.lastTransaction.request.headers).toEqual({ Authorization: 'Bearer file-token', 'X-From-File': 'yes', 'my-test': 'testing' });
+      });
+
+      it('"detokenised" present — tokens in the file\'s content are resolved before staging', async () => {
+        const aut = await createStubAut();
+        const { when } = registerAndCaptureHandlers();
+
+        await when[2].handler(undefined, 'detokenised', 'headers/tokenised.json');
+        await aut.request('GET', '/anything');
+
+        expect(aut.lastTransaction.request.headers).toEqual({ Authorization: 'Bearer QQ==' });
       });
     });
 
@@ -588,10 +728,10 @@ describe('wireApiHeaderStepDefinitions', () => {
           ['X-From-File', 'overridden'],
         ]);
 
-        await when[3].handler(undefined, 'headers/base.json', dataTable);
+        await when[3].handler(undefined, undefined, 'headers/base.json', dataTable);
         await aut.request('GET', '/anything');
 
-        expect(aut.lastTransaction.request.headers).toEqual({ Authorization: 'Bearer file-token', 'X-From-File': 'overridden' });
+        expect(aut.lastTransaction.request.headers).toEqual({ Authorization: 'Bearer file-token', 'X-From-File': 'overridden', 'my-test': 'testing' });
       });
     });
 

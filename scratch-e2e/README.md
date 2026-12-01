@@ -50,7 +50,7 @@ scratch-e2e/
 
 Every Feature file is tagged `@full` (the structural/boundary sweep for that step pattern);
 any Scenario/Scenario Outline that specifically cross-products the logging-level axis (`Given
-Logging level is set to ...` against Test Information/Test Debug/Framework Information/
+setting [Log Level] is '...'` against Test Information/Test Debug/Framework Information/
 Framework Debug) is additionally tagged `@debug` — see `config/cucumber.js`'s own comments
 for exactly how `run-scratch-e2e.sh full`/`debug` select between them.
 

@@ -2,6 +2,7 @@ export {
   wireHousekeepingStepDefinitions,
   wireEnvironmentStepDefinitions,
   wireLoggingStepDefinitions,
+  wireSettingsStepDefinitions,
 } from './housekeeping/index.js';
 export type { CucumberGivenWhenAPI as CucumberHousekeepingGivenWhenAPI } from './housekeeping/index.js';
 

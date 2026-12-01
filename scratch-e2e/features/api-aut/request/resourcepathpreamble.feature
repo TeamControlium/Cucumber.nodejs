@@ -28,14 +28,14 @@ Feature: Scratch example — resource path preamble selection, every structural 
     Selecting V2 after V1 must land on <base>/V2's own path, never the corrupted
     <base>/V1's-path/V2's-path a naive always-append implementation would produce.
     Given requests to AUT use resource path preamble [V1]
-    Given requests to AUT use resource path preamble [V2]
+    And requests to AUT use resource path preamble [V2]
     When a 'GET' request to AUT path ''
 
   
   Scenario Outline: resource path preamble (<Logging Level>) — [<preamble>]
     Excersize every logging level against both configured preambles.
-    Given Logging level is set to [<Logging Level>]
-    Given requests to AUT use resource path preamble [<preamble>]
+    Given setting [Log Level] is '<Logging Level>'
+    And requests to AUT use resource path preamble [<preamble>]
     When a 'GET' request to AUT path ''
     Examples:
       | Logging Level         | preamble |

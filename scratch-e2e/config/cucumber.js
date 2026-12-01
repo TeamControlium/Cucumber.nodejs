@@ -9,9 +9,9 @@ export default {
   format: ['json:scratch-e2e/results/results.json', 'summary:'],
   // `API_AUTWrapper.prepareApplication('Scratch Target App', ...)` (called from
   // scratch-e2e/hooks/hooks.js's Before hook) resolves its config from here — Cucumber
-  // copies worldParameters onto the World instance, and wireCucumberHooks's Settings
-  // context bracketing (Settings.setContext({ parameters: this }) in Before) is what lets
-  // loadSettings() find `testAUTs['Scratch Target App'].*` on it.
+  // copies worldParameters onto the World instance, and wireCucumberHooks's test-runner-
+  // parameters bracketing (Settings.setTestRunnerParameters({ parameters: this }) in Before)
+  // is what lets loadSettings() find `testAUTs['Scratch Target App'].*` on it.
   //
   // host/protocol/requestTimeout/autHandlerTimeout are stated explicitly below even though
   // they currently just restate API_AUTWrapper's own built-in defaults — this file is the
@@ -76,7 +76,7 @@ export default {
 // The actual full/debug tag filter (which scenarios each mode selects) lives in
 // run-scratch-e2e.sh's CUCUMBER_TAGS, not here — every Feature file is tagged `@full`, and
 // every Scenario/Scenario Outline that specifically exercises the logging-level axis (a
-// `Given Logging level is set to ...` cross-product, see e.g. request/docstringbody.feature)
+// `Given setting [Log Level] is '...'` cross-product, see e.g. request/docstringbody.feature)
 // is additionally tagged `@debug`.
 
 // `@cucumber/cucumber`'s own built-in `json` formatter drops Before/After hook `name`s

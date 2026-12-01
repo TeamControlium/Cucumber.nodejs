@@ -30,34 +30,34 @@ Feature: Scratch example — Detokeniser tokens resolved inside a request body, 
     When a 'POST' request to AUT path '/my-body', [yaml] file [request-body/tokenised.yaml]
 
   Scenario: token in a plain DataTable Value cell, no cast
-    When a 'POST' request to AUT path '/my-body', json body;
+    When a 'POST' request to AUT path '/my-body', [json] body;
       | JSON-Path | Value                |
       | $.ref     | [[random;letters;5]] |
 
   Scenario: 'detokenise' composed with a cast verb resolves a token inside the cast's own argument, number:
     'detokenise' resolves token before cast runs, so cast converts resolved digits,
     not literal token text.
-    When a 'POST' request to AUT path '/my-body', json body;
+    When a 'POST' request to AUT path '/my-body', [json] body;
       | JSON-Path | Value                                 |
       | $.count   | detokenise,number:<%random;digits;2%> |
 
   Scenario: 'detokenise' composed with a cast verb resolves a token inside the cast's own argument, json:
     Same composition, for token inside json: cast's own JSON argument.
-    When a 'POST' request to AUT path '/my-body', json body;
+    When a 'POST' request to AUT path '/my-body', [json] body;
       | JSON-Path | Value                                           |
       | $.nested  | detokenise,json:{"ref":"<%random;letters;4%>"} |
 
   Scenario: the 'detokenise' verb resolves a token in a plain DataTable Value cell
     'detokenise' resolves against real `<%...%>` boundary, not this suite's own `[[]]`.
     Bare Value cell with no 'detokenise' is never resolved.
-    When a 'POST' request to AUT path '/my-body', json body;
+    When a 'POST' request to AUT path '/my-body', [json] body;
       | JSON-Path | Value                           |
       | $.ref     | detokenise:<%random;letters;5%> |
 
   Scenario: the JSON-Path column is always detokenised — independent of the Value column's own 'detokenise' verb
     Targets dynamically-named property. Path column detokenises by default
     ('Detokenise JSON-Path column' setting) — no step wording needed.
-    When a 'POST' request to AUT path '/my-body', json body;
+    When a 'POST' request to AUT path '/my-body', [json] body;
       | JSON-Path              | Value   |
       | $.<%random;letters;5%> | updated |
 
@@ -143,7 +143,7 @@ Feature: Scratch example — Detokeniser tokens resolved inside a request body, 
   Scenario: within a single DataTable, one row's 'detokenise' verb hits an escaped token, another row's hits a real one
     Escaping works identically inside DataTable cell's own 'detokenise' verb — not
     special-cased to body content.
-    When a 'POST' request to AUT path '/my-body', json body;
+    When a 'POST' request to AUT path '/my-body', [json] body;
       | JSON-Path  | Value                                |
       | $.escaped  | detokenise:ref-`<%random;letters;5`%> |
       | $.real     | detokenise:<%random;letters;5%>      |
@@ -156,8 +156,8 @@ Feature: Scratch example — Detokeniser tokens resolved inside a request body, 
       | $.b       | added |
 
   Scenario Outline: token in json body (<Logging Level>)
-    Given Logging level is set to [<Logging Level>]
-    When a 'POST' request to AUT path '/my-body', json body;
+    Given setting [Log Level] is '<Logging Level>'
+    When a 'POST' request to AUT path '/my-body', [json] body;
       | JSON-Path | Value                            |
       | $.count1  | [[random;digits;2]]              |
       | $.count2  | "[[random;digits;2]]"            |
@@ -209,7 +209,7 @@ Feature: Scratch example — Detokeniser tokens resolved inside a request body, 
       in attribute value.
     - x5/x6: same bracket/escaped-percent content inside attribute value instead of
       element text.
-    Given Logging level is set to [<Logging Level>]
+    Given setting [Log Level] is '<Logging Level>'
     When a 'POST' request to AUT path '/my-body', [xml] body '<a><x1/><x2/><x3/><x4/><x5/><x6/></a>';
       | XPath      | Value                                              |
       | /a/x1      | xml:<x1>[[random;digits;2]]</x1>                   |

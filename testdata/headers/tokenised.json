@@ -1,0 +1,3 @@
+{
+  "Authorization": "Bearer <%base64;encode;A%>"
+}
