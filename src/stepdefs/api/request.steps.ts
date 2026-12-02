@@ -243,9 +243,9 @@ async function resolveFileRequestBody(
  * `(?:\[(json|xml|text)\] )?body` wording is a real, load-bearing fork, not just a cosmetic
  * choice of phrasing — it's captured (not a `(?:...)` non-capturing group), precisely so
  * the real implementation can tell which one a test author actually wrote. The bracketed
- * word is a code-word, per this workspace's own `[...]`-for-code-words-and-references
- * convention (see `~/repos/controlium/PRINCIPLES.md`) — never free text, and omitted
- * entirely, brackets and all, for the `text`-defaults-when-absent case. A body — whether
+ * word is a code-word, per this package's own `[...]`-for-code-words-and-references
+ * convention — never free text, and omitted entirely, brackets and all, for the
+ * `text`-defaults-when-absent case. A body — whether
  * inline or loaded from a file — is declared JSON (`[json] body ...`), XML (`[xml]
  * body ...`), or opaque text (`body ...`); a DataTable override expresses a mutation that
  * only makes sense against a parsed structure of the *matching* kind — `JSON-Path`/`Value`
@@ -292,7 +292,7 @@ async function resolveFileRequestBody(
  * Every pattern with literal-or-file body content (quoted-literal, DocString, test-data-file
  * — with or without a trailing DataTable) accepts an optional leading `detokenised` word,
  * right before the `[bodyKind]` bracket. Ordinary step vocabulary, not a code-word/reference
- * — like `body`/`file` themselves, it never varies, so per this workspace's own `[...]`
+ * — like `body`/`file` themselves, it never varies, so per this package's own `[...]`
  * convention it stays bare, unbracketed. Resolved via {@link Detokeniser.doAsync}, and —
  * this is the entire reason the word exists rather than being unconditional, the way a
  * filename already is — resolved against the *raw* text, before anything else: before the
@@ -685,10 +685,8 @@ export function wireApiRequestStepDefinitions(cucumber: CucumberGivenWhenAPI): v
    * second, flat-only convention that only applies when there's no literal base.
    *
    * `[<bodyKind>]` is bracketed and captured here — a real `json|xml` alternation, per
-   * this workspace's own `[...]`-for-code-words convention (see
-   * `~/repos/controlium/PRINCIPLES.md`'s "Gherkin step wording" principle) — not the bare,
-   * unbracketed `json` this pattern used to hardcode before `xml` existed as a second
-   * option. `yaml`/`text` have no equivalent: opaque `text` has no structure for a
+   * this package's own `[...]`-for-code-words convention — not the bare, unbracketed
+   * `json` this pattern hardcoded before `xml` existed as a second option. `yaml`/`text` have no equivalent: opaque `text` has no structure for a
    * DataTable to mutate at all, and YAML has no established "build a whole document from
    * path-mutations against nothing" convention the way `json`/`xml` now both do.
    *

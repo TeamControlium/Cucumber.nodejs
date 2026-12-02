@@ -5,7 +5,7 @@ Feature: Scratch example — no-body requests, every structural combination
   `When a '<method>' request to (AUT|[name]) path '<path>'`.
   One area of test;
   1. No-body request, crossing method and path quoting with target identification
-  Test areas also excersize a representative spread of method and path values — non-standard
+  Test areas also exercise a representative spread of method and path values — non-standard
   method, query string, apostrophe-containing path, and the 404 fallback path.
   Identifying target by name or AUT.
 
@@ -13,7 +13,7 @@ Feature: Scratch example — no-body requests, every structural combination
     Given Application [Scratch Target App] is running
 
   Scenario Outline: no-body request — <methodQuoted> to <target> path <pathQuoted>
-    Excersize Method and path quoting using single or double quotes across
+    Exercise Method and path quoting using single or double quotes across
     request target identified by name or AUT.
     When a <methodQuoted> request to <target> path <pathQuoted>
     Examples:
@@ -31,7 +31,7 @@ Feature: Scratch example — no-body requests, every structural combination
 
   
   Scenario Outline: no-body request (<Logging Level>) — <methodQuoted> to <target> path <pathQuoted>
-    Excersize every logging level against a representative spread of the no-body request
+    Exercise every logging level against a representative spread of the no-body request
     step, same method/target/path axes as the structural outline above, just crossed with
     logging level instead of exhaustively combined.
     Given setting [Log Level] is '<Logging Level>'

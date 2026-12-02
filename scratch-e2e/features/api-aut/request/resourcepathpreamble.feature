@@ -5,7 +5,7 @@ Feature: Scratch example — resource path preamble selection, every structural 
   `Given requests to (AUT|[name]) use resource path preamble [...]`.
   One area of test;
   1. Resource path preamble selection, crossed with target identification
-  Test areas also excersize both configured preambles — one landing on a real route,
+  Test areas also exercise both configured preambles — one landing on a real route,
   one on the 404 fallback.
   Identifying target by name or AUT.
 
@@ -13,7 +13,7 @@ Feature: Scratch example — resource path preamble selection, every structural 
     Given Application [Scratch Target App] is running
 
   Scenario Outline: resource path preamble — <target> uses [<preamble>]
-    Excersize resource path preamble selection across
+    Exercise resource path preamble selection across
     request target identified by name or AUT.
     Given requests to <target> use resource path preamble [<preamble>]
     When a 'GET' request to <target> path ''
@@ -33,7 +33,7 @@ Feature: Scratch example — resource path preamble selection, every structural 
 
   
   Scenario Outline: resource path preamble (<Logging Level>) — [<preamble>]
-    Excersize every logging level against both configured preambles.
+    Exercise every logging level against both configured preambles.
     Given setting [Log Level] is '<Logging Level>'
     And requests to AUT use resource path preamble [<preamble>]
     When a 'GET' request to AUT path ''

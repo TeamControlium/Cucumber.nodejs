@@ -1,5 +1,5 @@
 {
-  "name": "@controlium/cucumber",
+  "name": "@controlium/cucumberdriver",
   "version": "1.0.0-alpha.1",
   "description": "Cucumber-JS driver for @controlium/framework — wires the framework's runner-agnostic lifecycle hooks into Cucumber's native Before/After/BeforeAll/AfterAll",
   "type": "module",
@@ -26,7 +26,8 @@
   },
   "files": [
     "dist",
-    "templates"
+    "templates",
+    "docs/consumer"
   ],
   "scripts": {
     "clean": "rm -rf dist coverage",

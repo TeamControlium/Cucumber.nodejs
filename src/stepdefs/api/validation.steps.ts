@@ -101,10 +101,9 @@ async function compareFullBody(
  * the DataTable and calling it once per row.
  *
  * **`xml`/`text` kinds are not implemented** — `@controlium/utils`'s `Validate` class has no
- * XPath/regex equivalent of {@link Validate.jsonProperty} yet (see
- * [[project_controlium_validate_primitives]] — deliberately deferred, gated on confirming
- * the JSON design is right first). Throws immediately, loudly, rather than silently matching
- * zero rows or no-opping — a `[xml]`/`[text]` DataTable step must never appear to pass
+ * XPath/regex equivalent of {@link Validate.jsonProperty} yet, deliberately deferred until
+ * the JSON design is confirmed right first. Throws immediately, loudly, rather than silently
+ * matching zero rows or no-opping — a `[xml]`/`[text]` DataTable step must never appear to pass
  * without actually checking anything.
  */
 async function validateBodyDataTable(kind: BodyKind, responseBody: string, dataTable: DataTable, descriptionPrefix: string): Promise<void> {

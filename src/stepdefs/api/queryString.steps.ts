@@ -124,9 +124,8 @@ async function resolveQueryParamsFromTestDataFile(filename: string): Promise<Rec
  * "params"/"are", matching `API_AUTWrapper.setQueryParams`/`mergeQueryParams`'s own plural
  * naming, same as `request headers ... are` matches `setHeaders`/`mergeHeaders`.
  * `[replaced|merged]` is bracketed in the step text itself, not just this prose — a
- * code-word per this workspace's own `[...]`-for-code-words-and-references convention (see
- * `~/repos/controlium/PRINCIPLES.md`), omitted entirely (brackets and all) when defaulting
- * to `replaced`.
+ * code-word per this package's own `[...]`-for-code-words-and-references convention,
+ * omitted entirely (brackets and all) when defaulting to `replaced`.
  *
  * ## How this combines with a query string embedded directly in the path, or given via
  * `request.steps.ts`'s own per-call `queryString`

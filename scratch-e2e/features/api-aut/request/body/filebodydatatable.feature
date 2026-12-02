@@ -15,7 +15,7 @@ Feature: Scratch example — test-data-file body requests with DataTable, every 
     Given Application [Scratch Target App] is running
 
   Scenario Outline: <bodyKind> file body + DataTable — <methodQuoted> to <target>
-    Excersize Method quoting using single or double quotes across request target identified
+    Exercise Method quoting using single or double quotes across request target identified
     by name or AUT, with path/value DataTable override on top of file-sourced
     json/xml/yaml body.
     When a <methodQuoted> request to <target> path '/my-body', [<bodyKind>] file [<filename>];

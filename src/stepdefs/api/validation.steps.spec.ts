@@ -354,10 +354,8 @@ describe('wireApiValidationStepDefinitions', () => {
     });
 
     // xml/text DataTable rows have no backing primitive yet — @controlium/utils's
-    // Validate (née Validate) class has no XPath/regex equivalent of
-    // Validate.jsonProperty (deliberately deferred — see
-    // [[project_controlium_validate_primitives]]). These two throw clearly rather than
-    // silently matching nothing, per [[feedback_controlium_defensive_coding]].
+    // Validate class has no XPath/regex equivalent of Validate.jsonProperty, deliberately
+    // deferred. These two throw clearly rather than silently matching nothing.
 
     it('xml kind throws clearly — not implemented yet', async () => {
       await createStubAut();

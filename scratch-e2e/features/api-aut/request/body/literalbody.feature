@@ -6,7 +6,7 @@ Feature: Scratch example — quoted-literal body requests, every structural comb
   Two areas of test;
   1. Literal bare body of just text
   2. Literal body declared json or xml
-  Test areas also excersize single/double-quotes usage for Method and body.
+  Test areas also exercise single/double-quotes usage for Method and body.
   Identifying target by name or AUT.
   Allowing JSON5 syntax for json body content.
   yaml is unreachable here — quoted-literal step patterns' kind-word regex
@@ -18,7 +18,7 @@ Feature: Scratch example — quoted-literal body requests, every structural comb
     Given Application [Scratch Target App] is running
 
   Scenario Outline: literal bare body — <methodQuoted> to <target>, body <bodyQuoted>
-    Excersize Method and body quoting using single or double quotes across
+    Exercise Method and body quoting using single or double quotes across
     request target identified by name or AUT.
     When a <methodQuoted> request to <target> path '/my-body', body <bodyQuoted>
     Examples:
@@ -41,7 +41,7 @@ Feature: Scratch example — quoted-literal body requests, every structural comb
       | "DELETE"     | [Scratch Target App] |
 
   Scenario Outline: literal <bodyKind> body — <methodQuoted> to <target>, <bodyKind> body <bodyQuoted>
-    Excersize Method and body quoting using single or double quotes across request
+    Exercise Method and body quoting using single or double quotes across request
     target identified by name or AUT, with body declared json or xml. Covers
     JSON5-leniency boundary (unquoted key, trailing comma) and body quoted one way
     containing other quote character unescaped.

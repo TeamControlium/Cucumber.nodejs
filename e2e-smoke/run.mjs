@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 // Real end-to-end proof that wireCucumberHooks() fires @controlium/framework's four
 // lifecycle functions — and brackets them with the Settings context set/clear — in order,
-// when driven by actual Cucumber-JS, not a mock of Cucumber. See
-// docs/design/test-runner-interface.md in @controlium/framework for why this is the
-// validation this driver needs, rather than just a unit test of the wiring function in
-// isolation. The Settings-context ordering in particular relies on Cucumber running After
-// hooks in REVERSE registration order — a real behaviour a fake Cucumber object in a unit
-// test can't reproduce, so this is the only test that can actually catch a regression there.
+// when driven by actual Cucumber-JS, not a mock of Cucumber. The Settings-context ordering
+// in particular relies on Cucumber running After hooks in REVERSE registration order — a
+// real behaviour a fake Cucumber object in a unit test can't reproduce, so this is the only
+// test that can actually catch a regression there.
 import { spawnSync } from 'node:child_process';
 
 const result = spawnSync(

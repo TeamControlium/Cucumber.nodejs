@@ -9,8 +9,8 @@ Feature: Scratch example — response validation (status, body, headers)
 
   `contains headers`, not `has headers` (exact-set), is used throughout for header checks —
   a real HTTP server response always carries extra headers this suite never asked about
-  (`Date`, `Connection`, `Content-Length`, ...), so an exact-set check would be inherently
-  flaky against a live server; `has headers` (exact-set) is already covered by
+  (`Date`, `Connection`, `Content-Length`, ...), so an exact-set check would fail
+  unpredictably against a live server; `has headers` (exact-set) is already covered by
   `headerValidation.steps.spec.ts`'s own fully-controlled unit tests instead.
 
   Background: Scratch Target App is running

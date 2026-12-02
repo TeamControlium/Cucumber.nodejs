@@ -6,7 +6,7 @@ Feature: Scratch example — quoted-literal body requests with DataTable, every 
   Two areas of test;
   1. Literal json body with a JSON-Path/Value DataTable override
   2. Literal xml body with an XPath/Value DataTable override
-  Test areas also excersize single/double-quotes usage for Method and body, and a spread of
+  Test areas also exercise single/double-quotes usage for Method and body, and a spread of
   ValueExpression casts on the DataTable's own Value column (plain string, number:, boolean:).
   Identifying target by name or AUT.
   Bare body cannot take DataTable, so not tested here. yaml also unreachable —
@@ -17,7 +17,7 @@ Feature: Scratch example — quoted-literal body requests with DataTable, every 
     Given Application [Scratch Target App] is running
 
   Scenario Outline: literal json body + DataTable — <methodQuoted> to <target>, <bodyQuoted>
-    Excersize Method and body quoting using single or double quotes across
+    Exercise Method and body quoting using single or double quotes across
     request target identified by name or AUT, with a JSON-Path/Value DataTable override —
     including number:/boolean: casts on the Value column.
     When a <methodQuoted> request to <target> path '/my-body', [json] body <bodyQuoted>;
@@ -38,7 +38,7 @@ Feature: Scratch example — quoted-literal body requests with DataTable, every 
       | "DELETE"     | [Scratch Target App] | "{'a':1}"  |
 
   Scenario Outline: literal xml body + DataTable — <methodQuoted> to <target>, <bodyQuoted>
-    Excersize Method and body quoting using single or double quotes across
+    Exercise Method and body quoting using single or double quotes across
     request target identified by name or AUT, with an XPath/Value DataTable override.
     When a <methodQuoted> request to <target> path '/my-body', [xml] body <bodyQuoted>;
       | XPath | Value   |

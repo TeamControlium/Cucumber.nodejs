@@ -25,7 +25,7 @@ export interface CucumberGivenWhenAPI {
 /**
  * Registers every `housekeeping` step definition — utility/AUT-agnostic steps with no
  * meaning specific to API-based or Browser-based AUTs. Sugar over calling each file's own
- * `wireXStepDefinitions` individually; see `docs/design/step-definition-structure.md`.
+ * `wireXStepDefinitions` individually; see `docs/step-definition-structure.md`.
  */
 export function wireHousekeepingStepDefinitions(cucumber: CucumberGivenWhenAPI): void {
   wireEnvironmentStepDefinitions(cucumber);

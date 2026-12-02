@@ -23,14 +23,17 @@ function splitQuotedList(raw: string): string[] {
 }
 
 /**
- * Does same as Utils Validate.normalizeCompareTypes but
- * doesnt check if compare types are valid
+ * Splits a raw `Compare Types` cell/bracket into a lowercased flag set — comma-separated,
+ * whitespace-insensitive, same normalisation `Validate.normalizeCompareTypes` uses. Used
+ * only for this file's own dispatch decisions (e.g. detecting `'count'` in
+ * {@link validateHeaderItemValue}) — never passed onward in place of the original raw
+ * string, since `Validate.normalizeCompareTypes`'s own vocabulary check only runs on that
+ * string, not on an already-built `Set`.
  */
 function normalizeCompareTypes(raw: string | undefined): Set<string> {
   if (!raw || raw.trim().length === 0) return new Set();
   return new Set(raw.replace(/\s+/g, '').toLowerCase().split(','));
 }
-
 
 /**
  * Validates one header's actual value(s) against its expected value(s)/compare-types —

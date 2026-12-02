@@ -731,7 +731,7 @@ describe('wireApiRequestStepDefinitions', () => {
         expect(aut.lastTransaction.request.body).toBe('{"b":2}');
       });
 
-      it("bare '_null' sets the property to a real null — new capability, never worked before this session", async () => {
+      it("bare '_null' sets the property to a real null", async () => {
         const aut = await createStubAut();
         const { when } = registerAndCaptureHandlers();
         const dataTable = makeDataTable([['JSON-Path', 'Value'], ['$.a', '_null']]);

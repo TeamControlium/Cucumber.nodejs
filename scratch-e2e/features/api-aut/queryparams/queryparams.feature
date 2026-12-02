@@ -52,7 +52,7 @@ Feature: Scratch example — query-param requests, every structural combination
 
   
   Scenario Outline: session-level query params (<Logging Level>)
-    Excersize every logging level against a representative session-level query param.
+    Exercise every logging level against a representative session-level query param.
     Given setting [Log Level] is '<Logging Level>'
     And request query params for AUT are '{"name": "blahblah"}'
     When a 'GET' request to AUT path '/my-query'

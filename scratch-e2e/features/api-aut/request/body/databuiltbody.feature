@@ -21,7 +21,7 @@ Feature: Scratch example — JSON/XML body built entirely from a DataTable, ever
     Given Application [Scratch Target App] is running
 
   Scenario Outline: (<Logging Level>) - [json] body built entirely from a DataTable — <methodQuoted> to <target>
-    Excersize Method quoting using single or double quotes across request target identified
+    Exercise Method quoting using single or double quotes across request target identified
     by name or AUT, with single flat JSON-Path/Value row.
     When setting [Log Level] is '<Logging Level>'
     And a <methodQuoted> request to <target> path '/my-body', [json] body;
@@ -47,7 +47,7 @@ Feature: Scratch example — JSON/XML body built entirely from a DataTable, ever
       | Framework Debug       | "DELETE"     | [Scratch Target App] |
 
   Scenario Outline: (<Logging Level>) - [json] multiple rows, nested paths, and a spread of ValueExpression casts
-    Excersize nested-path creation (JsonUtils.updateJSONObject building missing intermediate
+    Exercise nested-path creation (JsonUtils.updateJSONObject building missing intermediate
     objects/arrays along the way) and every cast kind a DataTable Value cell supports.
     Given setting [Log Level] is '<Logging Level>'
     When a 'POST' request to AUT path '/my-body', [json] body;

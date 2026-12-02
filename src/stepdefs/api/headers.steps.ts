@@ -152,12 +152,11 @@ async function resolveHeadersFromTestDataFile(filename: string, detokeniseConten
  *
  * `request headers for (AUT|[name]) are [replaced|merged] with/using ...` — `replaced`/
  * `merged` read as past-participle adjectives, not bare verbs ("are replaced with", not
- * "will replace") — "will use merge header data" (an earlier draft of this wording)
- * doesn't parse as English; "are merged with" does. `[replaced|merged]` is a code-word per
- * this workspace's own `[...]`-for-code-words-and-references convention (see
- * `~/repos/controlium/PRINCIPLES.md`) — bracketed in the step text itself, not just in this
- * prose. The word is **optional** — omit it, brackets and all, and it defaults to
- * `replaced`:
+ * "will replace") — "will use merge header data" doesn't parse as English; "are merged
+ * with" does. `[replaced|merged]` is a code-word per this package's own
+ * `[...]`-for-code-words-and-references convention — bracketed in the step text itself,
+ * not just in this prose. The word is **optional** — omit it, brackets and all, and it
+ * defaults to `replaced`:
  * - `request headers for AUT are [replaced] with '...'`
  * - `request headers for AUT are [merged] with '...'`
  * - `request headers for AUT are '...'` — omitted, same as `[replaced]`
@@ -234,10 +233,9 @@ async function resolveHeadersFromTestDataFile(filename: string, detokeniseConten
  * to them; all three already use a plain greedy match with no exclusion, which already
  * tolerates whatever's inside.
  *
- * This quoting convention is a repo-wide rule, not specific to these patterns — see
- * `~/repos/controlium/PRINCIPLES.md`'s own "Gherkin step wording" principle.
- * `validation.steps.ts`'s own stubs don't follow it yet (not real step text yet — still
- * `notImplemented()` stubs); that's tracked separately, not fixed implicitly by this file.
+ * This quoting convention applies package-wide, not just to these patterns.
+ * `validation.steps.ts`'s own stubs don't follow it yet (not real step text — still
+ * `notImplemented()` stubs); tracked separately, not fixed implicitly by this file.
  *
  * ## JSON content — JSON5, not just strict JSON
  *
@@ -246,9 +244,9 @@ async function resolveHeadersFromTestDataFile(filename: string, detokeniseConten
  * single-quoted strings, trailing commas, and comments are all accepted, e.g.
  * `'{Content-Type: "text/plain"}'` works, not just `'{"Content-Type": "text/plain"}'`.
  *
- * Deliberate, not an accident of reusing a lenient library: this repo's test authors
- * include non-technical testers (see `PRINCIPLES.md`), and strict-JSON-only punishes them
- * for a distinction — "is this JSON or JS object-literal syntax" — that has zero bearing on
+ * Deliberate, not an accident of reusing a lenient library: test authors using this
+ * package include non-technical testers, and strict-JSON-only punishes them for a
+ * distinction — "is this JSON or JS object-literal syntax" — that has zero bearing on
  * correctness here. The parsed result is never re-emitted as a literal string anywhere; it
  * only ever becomes an in-memory headers object, which — if it goes anywhere at all (the
  * wire) — is produced fresh via strict `JSON.stringify` regardless of how leniently the
@@ -413,7 +411,7 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
       );
 
       // DataTable always wins on key collision with the literal base — see
-      // docs/design/step-definition-structure.md.
+      // docs/step-definition-structure.md.
       const dataTableHeaders = await resolveDataTableOverrideHeaders(dataTable);
       const headers = { ...literalHeaders, ...dataTableHeaders };
 
@@ -468,7 +466,7 @@ export function wireApiHeaderStepDefinitions(cucumber: CucumberGivenWhenAPI): vo
       const fileHeaders = await resolveHeadersFromTestDataFile(filename, shouldDetokenise);
 
       // DataTable always wins on key collision with the file-sourced base — see
-      // docs/design/step-definition-structure.md.
+      // docs/step-definition-structure.md.
       const dataTableHeaders = await resolveDataTableOverrideHeaders(dataTable);
       const headers = { ...fileHeaders, ...dataTableHeaders };
 

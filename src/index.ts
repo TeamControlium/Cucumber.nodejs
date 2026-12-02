@@ -113,28 +113,13 @@ function guardStepDataTableExistance({ pickleStep }: ITestStepHookParameter): vo
 
 /**
  * Wires `@controlium/framework`'s runner-agnostic lifecycle functions into Cucumber-JS's
- * native hooks. Pure convenience, nothing more — a suite could always call the four
- * functions by hand from its own `BeforeAll`/`Before`/`After`/`AfterAll`
- * (see `docs/design/test-runner-interface.md` in `@controlium/framework`); this just
- * saves writing that out.
- *
- * @param cucumber - The `@cucumber/cucumber` module itself
- *   (`import * as Cucumber from '@cucumber/cucumber'`), passed in rather than imported
- *   directly here so the calling support file controls exactly which Cucumber instance
- *   gets wired.
- *
- * @example
- * // features/support/hooks.ts
- * import * as Cucumber from '@cucumber/cucumber';
- * import { wireCucumberHooks } from '@controlium/cucumber';
- *
- * wireCucumberHooks(Cucumber);
+ * native hooks. Pure convenience — a suite could call the four functions by hand from
+ * its own `BeforeAll`/`Before`/`After`/`AfterAll`; this saves writing that out.
  *
  * Also binds each test's Cucumber World to `@controlium/utils`'s `Settings`
- * (`Settings.setTestRunnerParameters`/`clearTestRunnerParameters`) for the duration of
- * that test, so `testRunnerParameterName`-sourced settings (Detokeniser, bootstrapping,
- * anywhere else) can resolve against the World without it being threaded through
- * explicitly.
+ * (`Settings.setTestRunnerParameters`/`clearTestRunnerParameters`) for that test's
+ * duration, so `testRunnerParameterName`-sourced settings (Detokeniser, bootstrapping,
+ * anywhere else) resolve against the World without explicit threading.
  *
  * @param cucumber - The `@cucumber/cucumber` module itself
  *   (`import * as Cucumber from '@cucumber/cucumber'`), passed in rather than imported
@@ -144,7 +129,7 @@ function guardStepDataTableExistance({ pickleStep }: ITestStepHookParameter): vo
  * @example
  * // features/support/hooks.ts
  * import * as Cucumber from '@cucumber/cucumber';
- * import { wireCucumberHooks } from '@controlium/cucumber';
+ * import { wireCucumberHooks } from '@controlium/cucumberdriver';
  *
  * wireCucumberHooks(Cucumber);
  *
@@ -191,9 +176,8 @@ export function wireCucumberHooks(cucumber: CucumberHookAPI): void {
     // Confirmed against Cucumber-JS's own `IWorld` shape directly — `worldParameters` always
     // lands under `.parameters`, never spread onto the World object itself.
     Settings.setTestRunnerParameters({ sourceName: 'World', parameters: this.parameters });
-    //
-    // Detokeniser defaultr delimiter is '|'.  This wont work with Cucumber due to | being used as
-    // a column delimiter in a DataTable.  So change to ';'.
+    // Detokeniser's default delimiter is '|', which collides with Cucumber's own
+    // DataTable column delimiter. Switch to ';' for the duration of every test.
     Detokeniser.delimiter = ';';
     await LifecycleHooks.beforeTest();
   });
@@ -241,7 +225,7 @@ export interface CucumberTimeoutAPI {
  * @example
  * // features/support/hooks.ts
  * import * as Cucumber from '@cucumber/cucumber';
- * import { wireCucumberStepTimeout } from '@controlium/cucumber';
+ * import { wireCucumberStepTimeout } from '@controlium/cucumberdriver';
  *
  * wireCucumberStepTimeout(Cucumber);
  *

@@ -38,7 +38,7 @@ export interface CucumberGivenWhenThenAPI {
  * configuration, request execution, response validation (status/body and, separately,
  * headers) — for a local API-based (or non-interfacing, e.g. file-processing) AUT. Sugar
  * over calling each file's own `wireXStepDefinitions` individually; see
- * `docs/design/step-definition-structure.md`.
+ * `docs/step-definition-structure.md`.
  */
 export function wireApiStepDefinitions(cucumber: CucumberGivenWhenThenAPI): void {
   wireApiLaunchStepDefinitions(cucumber);

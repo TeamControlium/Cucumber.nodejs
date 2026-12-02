@@ -7,9 +7,9 @@ Feature: Scratch example — test-data-file body requests, every structural comb
   1. File-sourced bare body — no kind word at all, and explicit "text" keyword
   2. File-sourced body declared json, xml, yaml, or bin (raw bytes, untouched)
   3. Token embedded in filename itself, resolved before file is loaded
-  Test areas also excersize single/double-quotes usage for Method, and target identification
+  Test areas also exercise single/double-quotes usage for Method, and target identification
   by name or AUT. Fixtures live under this package's own testdata/request-body/ (same
-  ones @controlium/cucumber-driver's own request.steps.spec.ts uses) — scratch-e2e has no
+  ones @controlium/cucumberdriver's own request.steps.spec.ts uses) — scratch-e2e has no
   CONTROLIUM_TEST_DATA_PATH override, so default (process.cwd()/testdata, i.e. this
   package's root testdata/ folder) already resolves there.
 
@@ -17,7 +17,7 @@ Feature: Scratch example — test-data-file body requests, every structural comb
     Given Application [Scratch Target App] is running
 
   Scenario Outline: bare file body — <methodQuoted> to <target>, file [<filename>]
-    Excersize Method quoting using single or double quotes across request target identified
+    Exercise Method quoting using single or double quotes across request target identified
     by name or AUT, with file-sourced body and no kind word at all (opaque text,
     default).
     When a <methodQuoted> request to <target> path '/my-body', file [<filename>]
@@ -30,7 +30,7 @@ Feature: Scratch example — test-data-file body requests, every structural comb
       | "DELETE"     | [Scratch Target App] | request-body/plain.txt                      |
 
   Scenario Outline: explicit "text" file body — <methodQuoted> to <target>
-    Excersize explicit "text" kind word — behaves identically to bare form above,
+    Exercise explicit "text" kind word — behaves identically to bare form above,
     just spelled out.
     When a <methodQuoted> request to <target> path '/my-body', [text] file [request-body/plain.txt]
     Examples:
@@ -39,7 +39,7 @@ Feature: Scratch example — test-data-file body requests, every structural comb
       | "DELETE"     | [Scratch Target App] |
 
   Scenario Outline: <bodyKind> file body — <methodQuoted> to <target>, <bodyKind> file [<filename>]
-    Excersize Method quoting using single or double quotes across request target identified
+    Exercise Method quoting using single or double quotes across request target identified
     by name or AUT, with every structured/binary file-sourced body kind.
     When a <methodQuoted> request to <target> path '/my-body', [<bodyKind>] file [<filename>]
     Examples:

@@ -7,7 +7,7 @@ Feature: Scratch example — DocString body requests, every structural combinati
   1. DocString a bare body of just text
   2. DocString in correctly declared json/xml/yaml
   3. DocString plain body, but with different line endings
-  Test areas also excersize single/double-quotes usage for Method.
+  Test areas also exercise single/double-quotes usage for Method.
   Identifying target by name or AUT.
   Allowing JSON5 syntax for json when DocString is json.
 
@@ -16,7 +16,7 @@ Feature: Scratch example — DocString body requests, every structural combinati
 
   
   Scenario Outline: DocString (<Logging Level>) bare body — <methodQuoted> to <target>
-    Excersize Method quoting using single or double quotes across
+    Exercise Method quoting using single or double quotes across
     request target identified by name or AUT and plain DocString body.
     Given setting [Log Level] is '<Logging Level>'
     When a <methodQuoted> request to <target> path '/my-body', body:
@@ -56,7 +56,7 @@ Feature: Scratch example — DocString body requests, every structural combinati
 
   
   Scenario Outline: DocString (<Logging Level>) <bodyKind> body — <methodQuoted> to <target>
-    Excersize Method quoting using single or double quotes across
+    Exercise Method quoting using single or double quotes across
     request target identified by name or AUT, with body declared json, xml or yaml.
     Given setting [Log Level] is '<Logging Level>'
     When a <methodQuoted> request to <target> path '/my-body', [<bodyKind>] body:
@@ -127,7 +127,7 @@ Feature: Scratch example — DocString body requests, every structural combinati
       | [Postman Echo] |
 
   Scenario Outline: DocString (<Logging Level>) line-ending override — (<lineEnding> line endings)
-    Excersize every line-ending escape form DocString body step supports across fixed
+    Exercise every line-ending escape form DocString body step supports across fixed
     method and target.
     Given setting [Log Level] is '<Logging Level>'
     When a 'GET' request to AUT path '/my-body', body ('<lineEnding>' line endings):
